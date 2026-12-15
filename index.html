@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#2f6b3a">
+<title>Hoe ging het vandaag?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;750&display=swap" rel="stylesheet">
+<style>
+/* Collega-app Stichting Van Beets – Werken & Leren.
+   Inloggen met het Microsoft-werkaccount; gegevens staan in SharePoint-lijsten van Van Beets. */
+:root{color-scheme:light dark;--bg:light-dark(#eef1ea,#121813);--paper:light-dark(#ffffff,#1b231c);--ink:light-dark(#18211a,#e8eee7);--mute:light-dark(#5f6b62,#9aa79c);--line:light-dark(#dbe1d6,#2c372e);--green:light-dark(#2f6b3a,#7fc28b);--green2:light-dark(#e3efe2,#22342585);--accent:light-dark(#c8541e,#f08c58);--accent2:light-dark(#fbe6db,#3a2418)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--paper);padding:8px 14px}
+button:disabled{opacity:.6;cursor:default}
+button.pri{background:var(--green);border-color:var(--green);color:light-dark(#fff,#0f1a11);font-weight:600}
+button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+textarea,input,select{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--paper);font-size:16px}
+textarea{min-height:110px;resize:vertical}
+.top{background:var(--green);color:light-dark(#fff,#0f1a11);padding:22px max(5vw,16px) 26px}
+.top h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0 0 6px;text-wrap:balance;font-weight:750}
+.top p{margin:0;opacity:.9}
+.days{display:flex;gap:8px;margin-top:16px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.days button{flex:none;white-space:nowrap;background:transparent;border-color:light-dark(rgba(255,255,255,.45),rgba(15,26,17,.4));color:inherit}
+.days button.on{background:light-dark(#fff,#0f1a11);color:var(--green);font-weight:600}
+.wrap{max-width:720px;margin:0 auto;padding:18px max(4vw,14px) 60px}
+.note{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 14px}
+.note.warn{border-color:var(--accent);background:var(--accent2)}
+.card{display:grid;grid-template-columns:78px minmax(0,1fr);gap:12px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px}
+.card .tm{font-weight:750;font-size:20px;line-height:1.1;white-space:nowrap}
+.card .tm small{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+.card h2{font-size:19px;margin:0 0 2px}
+.card .who{font-size:13px;color:var(--mute)}
+.chip{display:inline-block;font-size:13px;padding:2px 10px;border-radius:99px;background:var(--accent2);color:var(--accent);font-weight:600;white-space:nowrap}
+.chip.ok{background:var(--green2);color:var(--green)}
+.moods{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.moods button{flex:1 1 auto}
+.moods button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:light-dark(#fff,#0f1a11)}
+.moods.pres button{display:flex;align-items:center;justify-content:center;gap:7px}
+.moods.pres .pd{width:12px;height:12px;border-radius:50%;background:var(--pc);flex:none}
+.moods.pres button[aria-pressed=true]{background:var(--pb);border-color:var(--pc);color:var(--pc);font-weight:700;box-shadow:inset 0 0 0 1px var(--pc)}
+.seg{display:flex;margin:0 0 12px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--paper)}
+.seg button{flex:1;border:0;border-radius:0;min-height:42px;font-size:14px;background:transparent}
+.seg button[aria-selected=true]{background:var(--green);color:light-dark(#fff,#0f1a11);font-weight:600}
+h3.grp{margin:18px 0 8px;font-size:16px}
+.done p{white-space:pre-wrap;margin:6px 0;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mute{color:var(--mute)}
+.small{font-size:13px}
+h3{font-size:18px;margin:26px 0 10px}
+details{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 12px}
+summary{cursor:pointer;font-weight:600;min-height:28px}
+a{color:var(--green)}
+.empty{text-align:center;color:var(--mute);padding:28px 10px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;max-width:90vw}
+.toast.on{opacity:1}
+.bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--green)}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}td.n{text-align:right}
+@media(max-width:420px){.card{grid-template-columns:1fr}.card .tm{font-size:17px}.card .tm small{display:inline;margin-left:6px}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1 id="title">Hoe ging het vandaag?</h1>
+  <p id="sub">Even geduld…</p>
+  <div class="days" id="days"></div>
+</header>
+<div class="wrap">
+  <div id="who"></div>
+  <div id="list"><div class="empty">Laden…</div></div>
+  <div id="admin"></div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="./config.js"></script>
+<script src="./msal-browser.min.js"></script>
+<script>
+'use strict';
+{
+const CFG = window.VB_CONFIG || {};
+const LISTS = { team: 'CollegaTeam', agenda: 'CollegaAgenda', rapporten: 'CollegaRapporten' };
+const SCOPES = ['User.Read', 'Sites.ReadWrite.All'];
+const SETUP_SCOPES = ['Sites.Manage.All'];
+const GRAPH = 'https://graph.microsoft.com/v1.0';
+const MOODS = ['Goed', 'Wisselend', 'Moeilijk'];
+const PRES = { aanwezig: { label: 'Aanwezig', c: '#2e8b3e', bg: 'light-dark(#e3f3e5,#1d3a22)' }, afwezig: { label: 'Niet aanwezig', c: '#c0392b', bg: 'light-dark(#fbe4e1,#3d1f1b)' }, noshow: { label: 'No show', c: '#2f6fd0', bg: 'light-dark(#e2ecfb,#1a2a45)' } };
+const DAGEN = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
+const MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+const $ = s => document.querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const safeId = s => String(s).replace(/[^A-Za-z0-9_\-.~:@+]/g, '_').slice(0, 180);
+const fday = s => { const d = new Date(s + 'T12:00'); return DAGEN[d.getDay()] + ' ' + d.getDate() + ' ' + MAANDEN[d.getMonth()]; };
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } };
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 3200); }
+
+const st = { view: 'mine', account: null, email: '', isAdmin: false, siteId: '', listIds: {}, missing: [], fatal: '', team: [], teamId: '', day: ymd(new Date()), agenda: {}, reports: {}, open: {}, drafts: {}, loaded: false };
+
+/* ---------- Inloggen (Microsoft) ---------- */
+let pca = null;
+async function initAuth() {
+  pca = new msal.PublicClientApplication({
+    auth: { clientId: CFG.clientId, authority: 'https://login.microsoftonline.com/' + CFG.tenantId, redirectUri: location.origin + location.pathname },
+    cache: { cacheLocation: 'localStorage' }
+  });
+  await pca.initialize();
+  const res = await pca.handleRedirectPromise();
+  if (res && res.account) pca.setActiveAccount(res.account);
+  if (!pca.getActiveAccount()) { const a = pca.getAllAccounts(); if (a.length) pca.setActiveAccount(a[0]); }
+  st.account = pca.getActiveAccount();
+  if (st.account) {
+    st.email = String(st.account.username || '').toLowerCase();
+    st.isAdmin = (CFG.beheerders || []).map(e => String(e).toLowerCase()).includes(st.email);
+  }
+}
+async function token(scopes = SCOPES) {
+  const account = pca.getActiveAccount();
+  try { return (await pca.acquireTokenSilent({ scopes, account })).accessToken; }
+  catch (e) {
+    if (e instanceof msal.InteractionRequiredAuthError) { await pca.acquireTokenRedirect({ scopes, account }); return new Promise(() => { }); }
+    throw e;
+  }
+}
+async function setupToken() {
+  try { return (await pca.acquireTokenSilent({ scopes: SETUP_SCOPES, account: pca.getActiveAccount() })).accessToken; }
+  catch (e) { return (await pca.acquireTokenPopup({ scopes: SETUP_SCOPES, account: pca.getActiveAccount() })).accessToken; }
+}
+
+/* ---------- Microsoft Graph ---------- */
+async function g(method, path, body, opts = {}) {
+  const tk = opts.token || await token();
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch(path.startsWith('http') ? path : GRAPH + path, {
+      method, headers: Object.assign({ Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json', Prefer: 'HonorNonIndexedQueriesWarningMayFailRandomly' }, opts.headers || {}),
+      body: body ? JSON.stringify(body) : undefined
+    });
+    if ((r.status === 429 || r.status === 503) && attempt < 4) { await new Promise(s => setTimeout(s, (+r.headers.get('Retry-After') || 2) * 1000)); continue; }
+    if (r.status === 204) return null;
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const err = new Error((j.error && j.error.message) || ('Fout ' + r.status)); err.status = r.status; throw err; }
+    return j;
+  }
+}
+async function getAll(path) { let out = [], next = path; while (next) { const j = await g('GET', next); out = out.concat(j.value || []); next = j['@odata.nextLink']; } return out; }
+const items = name => `/sites/${st.siteId}/lists/${st.listIds[name]}/items`;
+const q = s => "'" + String(s).replace(/'/g, "''") + "'";
+
+async function connect() {
+  const site = await g('GET', `/sites/${CFG.siteHost}:${CFG.sitePath}?$select=id`);
+  st.siteId = site.id;
+  const lists = await getAll(`/sites/${st.siteId}/lists?$select=id,displayName`);
+  st.listIds = {}; st.missing = [];
+  for (const [k, n] of Object.entries(LISTS)) { const l = lists.find(x => x.displayName === n); if (l) st.listIds[k] = l.id; else st.missing.push(n); }
+}
+
+/* ---------- Gegevens ---------- */
+async function loadTeam() {
+  const its = await getAll(items('team') + '?$expand=fields($select=Title,Data)&$top=50');
+  const it = its.find(i => i.fields.Title === 'lijst');
+  st.team = it ? (JSON.parse(it.fields.Data || '{}').members || []) : [];
+  st.teamItemId = it ? it.id : null;
+  const saved = lsGet('vb-teamId:' + st.email);
+  if (saved && st.team.find(t => t.id === saved)) st.teamId = saved;
+  else { const m = st.team.find(x => x.email && x.email === st.email); st.teamId = m ? m.id : ''; }
+}
+async function loadAgenda() {
+  const its = await getAll(items('agenda') + '?$expand=fields($select=Datum,Data)&$top=500');
+  st.agenda = {};
+  for (const i of its) { try { st.agenda[i.fields.Datum] = { spId: i.id, items: JSON.parse(i.fields.Data || '[]') }; } catch (e) { } }
+}
+const RFIELDS = 'Datum,RapportId,AgendaId,ClientId,ClientNaam,Aanwezig,Gevoel,Tekst,AuteurId,AuteurNaam,AuteurEmail,Aangemaakt,Bijgewerkt';
+function toReport(i) { const f = i.fields; return { spId: i.id, id: f.RapportId, agendaId: f.AgendaId, date: f.Datum, clientId: f.ClientId, clientName: f.ClientNaam, presence: f.Aanwezig || '', mood: f.Gevoel || '', text: f.Tekst || '', userId: f.AuteurId || '', authorName: f.AuteurNaam || '', createdAt: f.Aangemaakt, updatedAt: f.Bijgewerkt }; }
+async function loadDay() {
+  const its = await getAll(items('rapporten') + `?$expand=fields($select=${RFIELDS})&$filter=fields/Datum eq ${q(st.day)}&$top=500`);
+  const next = {}; for (const i of its) { const r = toReport(i); next[r.id] = r; }
+  st.reports = next; st.loaded = true;
+}
+async function allReports() { return (await getAll(items('rapporten') + `?$expand=fields($select=${RFIELDS})&$top=999`)).map(toReport); }
+
+/* ---------- Weergave ---------- */
+function myTeam() { return st.team.find(t => t.id === st.teamId); }
+function itemsForDay() { const a = st.agenda[st.day]; return a ? (a.items || []) : []; }
+function dayButtons() {
+  const t = new Date(); const opts = [];
+  for (let i = -3; i <= 6; i++) { const d = new Date(t); d.setDate(d.getDate() + i); if (i > 0 && !((st.agenda[ymd(d)] || {}).items || []).length) continue; opts.push(ymd(d)); }
+  const DG = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
+  $('#days').innerHTML = st.account && !st.fatal ? opts.map(d => `<button class="${d === st.day ? 'on' : ''}" data-day="${d}">${d === ymd(t) ? 'Vandaag' : esc(DG[new Date(d + 'T12:00').getDay()] + ' ' + new Date(d + 'T12:00').getDate())}</button>`).join('') : '';
+  const on = $('#days .on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  $('#days').querySelectorAll('[data-day]').forEach(b => b.onclick = async () => { st.day = b.dataset.day; st.loaded = false; render(); await refreshDay(); });
+}
+function render() {
+  dayButtons();
+  const W = $('#who'), L = $('#list');
+  if (!CFG.clientId || !CFG.tenantId) {
+    $('#sub').textContent = 'De app is nog niet ingesteld.';
+    W.innerHTML = '<div class="note warn">Vul eerst <b>config.js</b> in (zie LEESMIJ.md).</div>'; L.innerHTML = ''; return;
+  }
+  if (!st.account) {
+    $('#sub').textContent = 'Per deelnemer één vraag over de dag.';
+    W.innerHTML = `<div class="note"><b>Log in met je werkaccount</b><p class="small mute">Gebruik je e-mailadres van Van Beets, hetzelfde als voor Outlook en Teams.</p><button class="pri" id="login">Inloggen met Microsoft</button></div>`;
+    L.innerHTML = ''; $('#admin').innerHTML = '';
+    $('#login').onclick = () => pca.loginRedirect({ scopes: SCOPES, prompt: 'select_account' });
+    return;
+  }
+  if (st.fatal) { W.innerHTML = `<div class="note warn">${st.fatal}</div>`; L.innerHTML = ''; renderAdmin(); return; }
+  const me = myTeam();
+  const today = ymd(new Date()); const isToday = st.day === today; const future = st.day > today;
+  $('#title').textContent = isToday ? 'Hoe ging het vandaag?' : future ? 'Planning ' + fday(st.day) : 'Hoe ging het op ' + fday(st.day) + '?';
+  $('#sub').textContent = me ? 'Hoi ' + me.name.split(' ')[0] + ', per deelnemer één vraag. Kort is goed.' : 'Per deelnemer één vraag over de dag.';
+  if (!st.team.length) W.innerHTML = '<div class="note">Er staat nog geen agenda klaar. Die wordt vanuit de dossier-app op deze pagina gezet.</div>';
+  else if (!me) {
+    W.innerHTML = `<div class="note"><b>Wie ben jij?</b><p class="small mute">Kies je naam, dan zie je je eigen afspraken. Dit hoef je maar één keer te doen.</p>
+      <div class="row"><select id="pickMe"><option value="">Kies je naam</option>${st.team.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select><button class="pri" id="pickOk">Opslaan</button></div></div>`;
+    $('#pickOk').onclick = () => { const v = $('#pickMe').value; if (!v) return; st.teamId = v; lsSet('vb-teamId:' + st.email, v); render(); };
+  } else W.innerHTML = `<p class="small mute">Ingelogd als ${esc(me.name)} · <a href="#" id="notMe">niet jij?</a> · <a href="#" id="logout">uitloggen</a></p>`;
+  const nm = $('#notMe'); if (nm) nm.onclick = e => { e.preventDefault(); st.teamId = ''; lsSet('vb-teamId:' + st.email, null); render(); };
+  const lo = $('#logout'); if (lo) lo.onclick = e => { e.preventDefault(); pca.logoutRedirect({ account: pca.getActiveAccount() }); };
+
+  const all = itemsForDay().slice().sort((a, b) => a.start.localeCompare(b.start));
+  const mine = me ? all.filter(i => (i.userIds || []).includes(me.id)) : [];
+  const view = !me && st.view === 'mine' ? 'beg' : st.view;
+  const list = view === 'mine' ? mine : all;
+  if (!st.loaded) { L.innerHTML = '<div class="empty">Laden…</div>'; renderAdmin(); return; }
+  const tabs = `<div class="seg" role="tablist">${[['mine', 'Mijn afspraken' + (me ? ' (' + mine.length + ')' : '')], ['beg', 'Per begeleider'], ['all', 'Alles (' + all.length + ')']].filter(([k]) => me || k !== 'mine').map(([k, t]) => `<button role="tab" aria-selected="${view === k}" data-view="${k}">${esc(t)}</button>`).join('')}</div>`;
+  const done = list.filter(i => (st.reports[safeId(i.id)] || {}).presence).length;
+  const bar = list.length && !future ? `<div class="row small mute" style="margin:0 0 10px"><span>${done} van ${list.length} ingevuld</span><div class="bar" style="flex:1"><i style="width:${Math.round(done / list.length * 100)}%"></i></div></div>` : '';
+  let body;
+  if (view === 'beg') {
+    const groups = st.team.map(t => ({ name: t.name, its: all.filter(i => (i.userIds || []).includes(t.id)) })).filter(x => x.its.length);
+    const none = all.filter(i => !(i.userIds || []).some(u => st.team.find(t => t.id === u)));
+    if (none.length) groups.push({ name: 'Zonder begeleider', its: none });
+    body = groups.map(x => `<h3 class="grp">${esc(x.name)} <span class="mute small">${x.its.length}</span></h3>${x.its.map(i => cardHtml(i, future)).join('')}`).join('');
+  } else body = list.map(i => cardHtml(i, future)).join('');
+  L.innerHTML = tabs + bar + (body || `<div class="empty">${view === 'mine' ? 'Geen afspraken voor jou op deze dag.' : 'Geen afspraken op deze dag.'}</div>`);
+  L.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { st.view = b.dataset.view; render(); });
+  bindCards(all);
+  renderAdmin();
+}
+function presChip(p) { const x = PRES[p]; return x ? `<span class="chip" style="background:${x.bg};color:${x.c}">${x.label}</span>` : ''; }
+function cardHtml(i, future) {
+  const id = safeId(i.id); const r = st.reports[id]; const open = st.open[id] && !future;
+  const names = (i.userIds || []).map(u => (st.team.find(t => t.id === u) || {}).name).filter(Boolean).join(', ');
+  const first = String(i.clientName || '').split(' ')[0];
+  let body;
+  if (future) body = '';
+  else if (r && !open) body = `<div class="done">${presChip(r.presence)} ${r.mood ? `<span class="chip ok">${esc(r.mood)}</span>` : ''} <span class="small mute">door ${esc(r.authorName || '')}</span>${r.text ? `<p>${esc(r.text)}</p>` : ''}<div><button data-edit="${id}" style="margin-top:6px">Aanpassen</button></div></div>`;
+  else if (open) {
+    const d = st.drafts[id] || { presence: r ? r.presence : '', mood: r ? r.mood : '', text: r ? r.text : '' };
+    const here = d.presence === 'aanwezig';
+    body = `<p style="margin:8px 0 4px">Was ${esc(first)} er?</p>
+      <div class="moods pres">${Object.entries(PRES).map(([k, p]) => `<button data-pres="${k}" data-id="${id}" aria-pressed="${d.presence === k}" style="--pc:${p.c};--pb:${p.bg}"><span class="pd"></span>${p.label}</button>`).join('')}</div>
+      ${d.presence ? (here ? `<p style="margin:8px 0 0">Hoe ging het met ${esc(first)}?</p><div class="moods">${MOODS.map(m => `<button data-mood="${esc(m)}" data-id="${id}" aria-pressed="${d.mood === m}">${esc(m)}</button>`).join('')}</div>` : '')
+      + `<textarea data-text="${id}" placeholder="${here ? `Wat deed ${esc(first)} vandaag, hoe was de sfeer, bijzonderheden?` : 'Eventueel: reden of bijzonderheden'}">${esc(d.text || '')}</textarea>` : ''}
+      <div class="row" style="margin-top:8px"><button class="pri" data-save="${id}">Opslaan</button><button data-cancel="${id}">Annuleren</button></div>`;
+  } else body = `<button class="pri" data-open="${id}" style="margin-top:6px">Aanwezigheid en verslag</button>`;
+  return `<article class="card"><div class="tm">${esc(i.start)}<small>tot ${esc(i.end)}</small></div><div>
+    <div class="row" style="justify-content:space-between"><h2>${esc(i.clientName)}</h2>${future || (r && r.presence) ? '' : '<span class="chip">Nog invullen</span>'}</div>
+    <div class="who">${esc(names || 'Geen begeleider ingepland')}</div>${body}</div></article>`;
+}
+function bindCards(list) {
+  const byId = Object.fromEntries(list.map(i => [safeId(i.id), i]));
+  document.querySelectorAll('[data-open],[data-edit]').forEach(b => b.onclick = () => { const id = b.dataset.open || b.dataset.edit; st.open[id] = true; render(); const t = document.querySelector(`[data-text="${id}"]`); if (t) t.focus(); });
+  document.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => { delete st.open[b.dataset.cancel]; delete st.drafts[b.dataset.cancel]; render(); });
+  const draft = id => { const r = st.reports[id] || {}; if (!st.drafts[id]) st.drafts[id] = { presence: r.presence || '', mood: r.mood || '', text: r.text || '' }; return st.drafts[id]; };
+  document.querySelectorAll('[data-text]').forEach(t => t.oninput = () => { draft(t.dataset.text).text = t.value; });
+  const pick = (id, key, val) => { const d = draft(id); d[key] = d[key] === val && key === 'mood' ? '' : val; if (key === 'presence' && val !== 'aanwezig') d.mood = ''; render(); const n = document.querySelector(`[data-text="${id}"]`); if (n && key === 'mood') { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+  document.querySelectorAll('[data-mood]').forEach(b => b.onclick = () => pick(b.dataset.id, 'mood', b.dataset.mood));
+  document.querySelectorAll('[data-pres]').forEach(b => b.onclick = () => pick(b.dataset.id, 'presence', b.dataset.pres));
+  document.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.save; const i = byId[id]; const t = document.querySelector(`[data-text="${id}"]`);
+    const dr = draft(id); const d = { presence: dr.presence || '', mood: dr.mood || '', text: t ? t.value.trim() : (dr.text || '').trim() };
+    if (!d.presence) { toast('Geef eerst aan of de deelnemer er was'); return; }
+    b.disabled = true;
+    try { await saveReport(id, i, d); delete st.open[id]; delete st.drafts[id]; toast('Opgeslagen, dank je!'); render(); }
+    catch (e) { b.disabled = false; toast(e.status === 403 ? 'Je hebt nog geen schrijfrechten. Vraag de beheerder je toe te voegen aan de SharePoint-site.' : 'Opslaan lukte niet, probeer het nog eens'); }
+  });
+}
+async function saveReport(id, i, d) {
+  const me = myTeam(); const now = new Date().toISOString();
+  await loadDay(); // voorkomt dubbele regels als een collega hetzelfde kaartje net invulde
+  const prev = st.reports[id];
+  const fields = { Datum: st.day, RapportId: id, AgendaId: String(i.id), ClientId: String(i.clientId), ClientNaam: String(i.clientName || ''), Aanwezig: d.presence, Gevoel: d.mood, Tekst: d.text,
+    AuteurId: me ? me.id : '', AuteurNaam: me ? me.name : (st.account.name || st.email), AuteurEmail: st.email, Bijgewerkt: now };
+  if (prev && prev.spId) await g('PATCH', items('rapporten') + '/' + prev.spId + '/fields', fields);
+  else { fields.Title = id; fields.Aangemaakt = now; await g('POST', items('rapporten'), { fields }); }
+  await loadDay();
+}
+
+/* ---------- Beheer ---------- */
+function renderAdmin() {
+  const A = $('#admin');
+  if (!st.isAdmin || !st.siteId) { A.innerHTML = ''; return; }
+  if (A.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
+  const openState = [...A.querySelectorAll('details')].map(d => d.open);
+  if (st.missing.length) {
+    A.innerHTML = `<h3>Beheer</h3><div class="note"><b>Eenmalig: lijsten aanmaken</b><p class="small mute">Op de SharePoint-site ontbreken nog: ${esc(st.missing.join(', '))}. Deze knop maakt ze aan.</p><button class="pri" id="setup">Lijsten aanmaken</button> <span class="small mute" id="setupMsg"></span></div>`;
+    $('#setup').onclick = setupLists; return;
+  }
+  const days = Object.keys(st.agenda).sort();
+  A.innerHTML = `<h3>Beheer</h3>
+  <details><summary>Agenda bijwerken</summary><p class="small mute">Plak hier de code uit de dossier-app (Collega-app → Maak code). De dagen in de code worden vervangen.</p>
+    <textarea id="agIn" placeholder="Plak de agenda-code"></textarea><div class="row" style="margin-top:8px"><button class="pri" id="agGo">Agenda bijwerken</button><span class="small mute" id="agMsg">${esc(st.adminMsg || '')}</span></div>
+    <p class="small mute">${days.length ? 'Er staan afspraken voor ' + days.length + ' dagen, t/m ' + esc(fday(days[days.length - 1])) + '.' : 'Nog geen agenda geladen.'}</p></details>
+  <details><summary>Rapportages kopiëren naar de dossier-app</summary><p class="small mute">Kopieer de code en plak hem in de dossier-app onder Collega-app → Rapportages binnenhalen.</p>
+    <div class="row"><label class="small">Laatste <input type="number" id="exDays" value="14" min="1" max="120" style="width:80px"> dagen</label><button class="pri" id="exGo">Maak code</button></div>
+    <textarea id="exOut" readonly style="margin-top:8px;font-size:12px" placeholder="Hier verschijnt de code"></textarea>
+    <div class="row" style="margin-top:8px"><button id="exCopy">Kopiëren</button><button id="exSave">Als bestand opslaan</button><span class="small mute" id="exMsg"></span></div></details>
+  <details><summary>Overzicht ingevuld per dag</summary><div id="ov" class="small mute">Klik om te laden…</div></details>
+  <details><summary>Oude rapportages opruimen</summary><p class="small mute">Verwijdert rapportages en agendadagen ouder dan het aantal dagen hieronder uit SharePoint. Haal ze eerst binnen in de dossier-app.</p>
+    <div class="row"><label class="small">Ouder dan <input type="number" id="clDays" value="30" min="7" max="365" style="width:80px"> dagen</label><button id="clGo">Opruimen</button><span class="small mute" id="clMsg"></span></div></details>`;
+  A.querySelectorAll('details').forEach((d, i) => { if (openState[i]) d.open = true; });
+  $('#agGo').onclick = loadAgendaCode;
+  $('#exGo').onclick = makeExport;
+  $('#exCopy').onclick = async () => { const v = $('#exOut').value; if (!v) return toast('Maak eerst de code'); try { await navigator.clipboard.writeText(v); toast('Gekopieerd'); } catch (e) { $('#exOut').select(); document.execCommand('copy'); toast('Gekopieerd'); } };
+  $('#exSave').onclick = () => { const v = $('#exOut').value; if (!v) return toast('Maak eerst de code'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([v], { type: 'application/json' })); a.download = 'rapportages-' + ymd(new Date()) + '.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
+  A.querySelectorAll('details')[2].ontoggle = e => { if (e.target.open) loadOverview(); };
+  $('#clGo').onclick = cleanup;
+}
+async function setupLists() {
+  const msg = $('#setupMsg'); msg.textContent = 'Bezig…';
+  const txt = (name, indexed) => ({ name, text: {}, indexed: !!indexed });
+  const note = name => ({ name, text: { allowMultipleLines: true, textType: 'plain', linesForEditing: 6 } });
+  const defs = {
+    CollegaTeam: [note('Data')],
+    CollegaAgenda: [txt('Datum', true), note('Data')],
+    CollegaRapporten: [txt('Datum', true), txt('RapportId', true), txt('AgendaId'), txt('ClientId'), txt('ClientNaam'), txt('Aanwezig'), txt('Gevoel'), note('Tekst'), txt('AuteurId'), txt('AuteurNaam'), txt('AuteurEmail'), txt('Aangemaakt'), txt('Bijgewerkt')]
+  };
+  try {
+    const tk = await setupToken();
+    for (const n of st.missing) { msg.textContent = n + ' aanmaken…'; await g('POST', `/sites/${st.siteId}/lists`, { displayName: n, columns: defs[n], list: { template: 'genericList' } }, { token: tk }); }
+    await start(); toast('Lijsten aangemaakt');
+  } catch (e) { msg.textContent = 'Mislukt: ' + e.message; }
+}
+async function loadAgendaCode() {
+  let o; try { o = JSON.parse($('#agIn').value); } catch (e) { toast('Dat is geen geldige code'); return; }
+  if (!o || o.type !== 'vb-agenda' || !Array.isArray(o.items) || !Array.isArray(o.team)) { toast('Dit is geen agenda-code uit de dossier-app'); return; }
+  const msg = $('#agMsg'); msg.textContent = 'Bezig…';
+  try {
+    const team = JSON.stringify({ members: o.team.map(t => ({ id: String(t.id), name: String(t.name || ''), email: String(t.email || '').toLowerCase() })), updatedAt: new Date().toISOString() });
+    await loadTeam(); await loadAgenda();
+    if (st.teamItemId) await g('PATCH', items('team') + '/' + st.teamItemId + '/fields', { Data: team });
+    else await g('POST', items('team'), { fields: { Title: 'lijst', Data: team } });
+    const byDay = {};
+    for (const it of o.items) (byDay[it.date] = byDay[it.date] || []).push({ id: String(it.id), start: String(it.start), end: String(it.end), clientId: String(it.clientId), clientName: String(it.clientName || ''), userIds: (it.userIds || []).map(String) });
+    const d = new Date(o.from + 'T12:00'), end = new Date(o.to + 'T12:00');
+    for (; d <= end; d.setDate(d.getDate() + 1)) { const k = ymd(d); byDay[k] = byDay[k] || []; }
+    const keys = Object.keys(byDay).sort(); let n = 0;
+    for (const k of keys) {
+      const data = JSON.stringify(byDay[k]); const ex = st.agenda[k];
+      if (ex) await g('PATCH', items('agenda') + '/' + ex.spId + '/fields', { Data: data });
+      else await g('POST', items('agenda'), { fields: { Title: k, Datum: k, Data: data } });
+      n++; msg.textContent = `Dag ${n} van ${keys.length}…`;
+    }
+    await loadTeam(); await loadAgenda(); st.adminMsg = `Klaar: ${o.items.length} afspraken op ${keys.length} dagen.`; render(); toast('Agenda bijgewerkt');
+  } catch (e) { st.adminMsg = 'Mislukt: ' + e.message; render(); }
+}
+async function makeExport() {
+  const n = Math.max(1, Math.min(120, +$('#exDays').value || 14)); const from = new Date(); from.setDate(from.getDate() - n);
+  $('#exMsg').textContent = 'Ophalen…';
+  try {
+    const rs = (await allReports()).filter(r => r.date >= ymd(from));
+    const out = rs.map(r => ({ id: r.id, agendaId: r.agendaId, date: r.date, clientId: r.clientId, userId: r.userId, userName: r.authorName, presence: r.presence, mood: r.mood, text: r.text, createdAt: r.createdAt, updatedAt: r.updatedAt }));
+    $('#exOut').value = JSON.stringify({ type: 'vb-rapporten', version: 1, generated: new Date().toISOString(), items: out });
+    $('#exMsg').textContent = out.length + ' rapportages';
+  } catch (e) { $('#exMsg').textContent = ''; toast('Ophalen lukte niet'); }
+}
+async function loadOverview() {
+  const el = $('#ov'); el.textContent = 'Laden…';
+  try {
+    const from = new Date(); from.setDate(from.getDate() - 14);
+    const done = {}; (await allReports()).filter(r => r.date >= ymd(from)).forEach(r => { const o = done[r.date] = done[r.date] || { aanwezig: 0, afwezig: 0, noshow: 0 }; if (o[r.presence] !== undefined) o[r.presence]++; });
+    const days = Object.keys(st.agenda).filter(k => k >= ymd(from) && k <= ymd(new Date())).sort().reverse();
+    el.innerHTML = days.length ? `<table><thead><tr><th>Dag</th><th class="n">Afspraken</th><th class="n" style="color:#2e8b3e">Aanwezig</th><th class="n" style="color:#c0392b">Niet</th><th class="n" style="color:#2f6fd0">No show</th></tr></thead><tbody>${days.map(k => { const o = done[k] || { aanwezig: 0, afwezig: 0, noshow: 0 }; return `<tr><td>${esc(fday(k))}</td><td class="n">${(st.agenda[k].items || []).length}</td><td class="n">${o.aanwezig}</td><td class="n">${o.afwezig}</td><td class="n">${o.noshow}</td></tr>`; }).join('')}</tbody></table>` : 'Geen gegevens.';
+  } catch (e) { el.textContent = 'Laden lukte niet.'; }
+}
+async function cleanup() {
+  const n = Math.max(7, +$('#clDays').value || 30); const before = new Date(); before.setDate(before.getDate() - n); const b = ymd(before);
+  const msg = $('#clMsg'); msg.textContent = 'Bezig…';
+  try {
+    const old = (await allReports()).filter(r => r.date < b); let k = 0;
+    for (const r of old) { await g('DELETE', items('rapporten') + '/' + r.spId); k++; msg.textContent = k + ' van ' + old.length + '…'; }
+    await loadAgenda(); const oldDays = Object.keys(st.agenda).filter(x => x < b);
+    for (const x of oldDays) await g('DELETE', items('agenda') + '/' + st.agenda[x].spId);
+    msg.textContent = k + ' rapportages en ' + oldDays.length + ' oude agendadagen verwijderd.'; await loadAgenda();
+  } catch (e) { msg.textContent = 'Mislukt: ' + e.message; }
+}
+
+/* ---------- Starten ---------- */
+async function refreshDay() { try { await loadDay(); } catch (e) { st.loaded = true; toast('Laden lukte niet'); } if (!Object.keys(st.open).length) render(); }
+async function start() {
+  st.fatal = '';
+  try { await connect(); }
+  catch (e) {
+    st.fatal = e.status === 403 || e.status === 404 ? 'Je hebt nog geen toegang tot de SharePoint-site van de collega-app. Vraag de beheerder om je toe te voegen.' : 'Kan de gegevens niet bereiken: ' + esc(e.message);
+    render(); return;
+  }
+  if (st.missing.length) { st.fatal = 'De app wordt nog ingericht.' + (st.isAdmin ? ' Gebruik hieronder <b>Lijsten aanmaken</b>.' : ' Probeer het later nog eens.'); render(); return; }
+  try { await loadTeam(); await loadAgenda(); await loadDay(); } catch (e) { st.fatal = 'Laden lukte niet: ' + esc(e.message); }
+  render();
+}
+(async () => {
+  render();
+  if (!CFG.clientId || !CFG.tenantId) return;
+  try { await initAuth(); } catch (e) { $('#who').innerHTML = '<div class="note warn">Inloggen lukte niet: ' + esc(e.message) + '</div>'; return; }
+  render();
+  if (!st.account) return;
+  await start();
+  // elke minuut verversen zolang de pagina open staat
+  setInterval(() => { if (document.visibilityState === 'visible' && st.siteId && !st.missing.length) refreshDay(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.siteId && !st.missing.length) refreshDay(); });
+})();
+}
+</script>
+</body>
+</html>
