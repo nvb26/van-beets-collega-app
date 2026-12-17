@@ -4,8 +4,8 @@
    Dossier-app → Gegevens → Aanvullen uit Cliendo. */
 (async () => {
   if (window.__vbExportOpen) return; window.__vbExportOpen = true;
-  const team = (location.pathname.match(/^\/([^/]+)\//) || [])[1];
-  if (location.host !== 'secure.cliendo.com' || !team || team === 'login') { alert('Open eerst Cliendo en log in, en klik dan nog een keer op de knop.'); window.__vbExportOpen = false; return; }
+  const team = (location.pathname.match(/^\/(j\d+)\//) || [])[1] || 'j974';
+  if (location.host !== 'secure.cliendo.com') { alert('Open eerst Cliendo en log in, en klik dan nog een keer op de knop.'); window.__vbExportOpen = false; return; }
   const H = { credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } };
   const get = async (path, obj) => { const r = await fetch(path + '?_jsonData=' + encodeURIComponent(JSON.stringify(obj)), H); const t = await r.text(); try { return JSON.parse(t); } catch (e) { throw new Error('Geen gegevens van ' + path + ' (ben je nog ingelogd?)'); } };
   const iso = s => { if (!s) return null; const d = new Date(String(s).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? '' : 'Z')); return isNaN(d) ? null : d.toISOString(); };
