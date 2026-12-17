@@ -64,6 +64,18 @@ Klik **Commit changes**. Na een minuut is de app bijgewerkt.
 3. Maak in de dossier-app onder **Collega-app → Maak code** een agendacode en plak die in **Beheer → Agenda bijwerken**.
 4. Zorg dat in de dossier-app bij **Teamgenoten** het Microsoft-werkadres van elke collega staat. Dan ziet iedereen meteen zijn eigen afspraken.
 
+## 7. Vaardigheden (checklijst ISO 7.2)
+
+Begeleiders scoren elke twee maanden de vaardigheden van hun deelnemers (0–4, leeg = niet beoordeeld). Zie werkinstructie KWA-VC-001.
+
+1. Klik onder **Beheer** op **Lijst voor vaardigheden aanmaken**. De app maakt de lijst `CollegaVaardigheden`. De dagrapportage verandert niet.
+2. Tot 1 januari 2027 zien alleen beheerders het onderdeel (proef). Vanaf januari ziet iedereen bovenaan **Dagrapportage | Vaardigheden**.
+3. Begeleider van een deelnemer = wie van de laatste 5 rapportages het vaakst schreef. De app legt dit aan het begin van elke periode vast (in CollegaTeam, regel `begeleiders-JJJJ-MM`).
+4. Vanaf twee weken voor het einde van de periode staat er een melding bovenaan zolang er deelnemers open staan. Na de periode staat er "te laat".
+5. Een nieuwe scoring begint met de scores van de vorige keer al ingevuld.
+6. **Beheer → Vaardighedenlijst aanpassen**: namen, groepen, nieuwe vaardigheden, archiveren. Oude scores blijven bewaard.
+7. **Beheer → Rapportages kopiëren** neemt de vaardigheden mee in dezelfde code voor de dossier-app.
+
 ## Als het niet werkt
 
 | Melding | Oplossing |

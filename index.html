@@ -59,6 +59,15 @@ a{color:var(--green)}
 .toast.on{opacity:1}
 .bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--green)}
 table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}td.n{text-align:right}
+.modes{margin:4px 0 14px}
+.sk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:0 0 6px}
+.sk>span{grid-column:1/-1;text-align:right}
+.lv{display:flex;gap:4px}
+.lv button{min-width:40px;min-height:40px;padding:0;font-weight:600}
+.lv button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:light-dark(#fff,#0f1a11)}
+.lv button[data-lv=""][aria-pressed=true]{background:var(--line);border-color:var(--mute);color:var(--ink)}
+.savebar{position:sticky;bottom:0;background:var(--bg);padding:10px 0;margin-top:10px;border-top:1px solid var(--line)}
+@media(max-width:520px){.sk{grid-template-columns:1fr}.sk>span{text-align:left}}
 @media(max-width:420px){.card{grid-template-columns:1fr}.card .tm{font-size:17px}.card .tm small{display:inline;margin-left:6px}}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
 </style>
@@ -99,7 +108,166 @@ const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return 
 const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } };
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 3200); }
 
-const st = { view: 'mine', account: null, email: '', isAdmin: false, siteId: '', listIds: {}, missing: [], fatal: '', team: [], teamId: '', day: ymd(new Date()), agenda: {}, reports: {}, open: {}, drafts: {}, loaded: false };
+const st = { view: 'mine', mode: 'dag', account: null, email: '', isAdmin: false, siteId: '', listIds: {}, missing: [], fatal: '', team: [], teamId: '', day: ymd(new Date()), agenda: {}, reports: {}, open: {}, drafts: {}, loaded: false };
+
+/* ---------- Vaardigheden (checklijst ISO 7.2, KWA-VC-001) ----------
+   Elke twee maanden scoort de begeleider zijn deelnemers op een schaal 0–4. Leeg = niet beoordeeld.
+   Begeleider = wie van de laatste 5 rapportages over de deelnemer het vaakst schreef; vast per periode.
+   Melding vanaf twee weken voor het einde van de periode, eerste periode jan–feb 2027. */
+const VLIST = 'CollegaVaardigheden';
+const V_START = '2027-01'; // eerste periode die meetelt; daarvoor alleen zichtbaar voor beheerders (proef)
+const V_GROUPS = ['Groen', 'Werkplaats/hout', 'Grondwerk/machines', 'Schoonmaak'];
+const V_LEVELS = ['Kent de machine en weet waarvoor die is', 'Kan hem starten en bedienen', 'Gebruikt hem goed en veilig en ruimt op', 'Weet hoe het reguliere onderhoud moet plaatsvinden', 'Kan zelf kleine reparaties uitvoeren'];
+const V_DEFAULT = [
+  ['Groen', 'onkruidborstel', 'Onkruidborstel'], ['Groen', 'duwmaaier', 'Duwmaaier'], ['Groen', 'duwmaaier-ond', 'Duwmaaier met ondersteuning'], ['Groen', 'kantjessnijder', 'Kantjessnijder'],
+  ['Groen', 'bosmaaier-benzine', 'Benzine bosmaaier'], ['Groen', 'bosmaaier-elektrisch', 'Elektrische bosmaaier'], ['Groen', 'heggeschaar', 'Elektrische heggeschaar'], ['Groen', 'bladblazer-benzine', 'Benzine bladblazer'],
+  ['Groen', 'bladblazer-elektrisch', 'Elektrische bladblazer'], ['Groen', 'zitmaaier', 'Zitmaaier'], ['Groen', 'zero-turn', 'Zero-turn maaier'], ['Groen', 'kettingzaag', 'Kettingzaag'],
+  ['Groen', 'stobbenfrees', 'Stobbenfrees klein'], ['Groen', 'hark', 'Hark'], ['Groen', 'schoffel', 'Schoffel'], ['Groen', 'paarden', 'Werken met paarden'],
+  ['Werkplaats/hout', 'kloofmachine', 'Kloofmachine'], ['Werkplaats/hout', 'cirkelzaag', 'Cirkelzaag'], ['Werkplaats/hout', 'reciprozaag', 'Reciprozaag'], ['Werkplaats/hout', 'decoupeerzaag', 'Decoupeerzaag'],
+  ['Werkplaats/hout', 'schaafmachine', 'Schaafmachine'], ['Werkplaats/hout', 'hefbrug', 'Hefbrug'], ['Werkplaats/hout', 'lastoestel', 'Lastoestel'], ['Werkplaats/hout', 'haakse-slijper', 'Haakse slijper'],
+  ['Werkplaats/hout', 'gereedschapskar', 'Gereedschapskar'],
+  ['Grondwerk/machines', 'freesmachine', 'Freesmachine'], ['Grondwerk/machines', 'minikraan', 'Minikraan'], ['Grondwerk/machines', 'rupsdumper-zonder', 'Rupsdumper zonder vuller'], ['Grondwerk/machines', 'rupsdumper-met', 'Rupsdumper met vuller'],
+  ['Grondwerk/machines', 'shovel', 'Shovel'], ['Grondwerk/machines', 'aanhanger', 'Aanhanger'], ['Grondwerk/machines', 'grondboor', 'Grondboor'], ['Grondwerk/machines', 'grondfrees', 'Grondfrees'],
+  ['Grondwerk/machines', 'minitractor', 'Minitractor'], ['Grondwerk/machines', 'trilplaat', 'Trilplaat'],
+  ['Schoonmaak', 'veegborstelmachine', 'Veegborstelmachine'], ['Schoonmaak', 'zoutstrooier', 'Duw-zoutstrooier'], ['Schoonmaak', 'bezem', 'Bezem'], ['Schoonmaak', 'hogedrukreiniger', 'Hogedrukreiniger'],
+  ['Schoonmaak', 'stoomreiniger', 'Stoomreiniger / stoommachine']
+].map(([group, id, name]) => ({ id, name, group, archived: false }));
+const VFIELDS = 'Periode,ClientId,ClientNaam,Scores,AuteurId,AuteurNaam,AuteurEmail,Aangemaakt,Bijgewerkt';
+const MK = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+st.v = { loaded: false, loading: null, recs: [], skills: V_DEFAULT, skillsItemId: null, assign: {}, assignItems: {}, period: '', open: '', draft: null, showAll: false };
+function vPeriod(key) {
+  const [y, m] = key.split('-').map(Number); // m = eerste maand (1,3,5,…)
+  const end = new Date(y, m + 1, 0); const alertFrom = new Date(end); alertFrom.setDate(end.getDate() - 13);
+  return { key, label: MK[m - 1] + '–' + MK[m] + ' ' + y, end: ymd(end), endLabel: end.getDate() + ' ' + MAANDEN[end.getMonth()], alertFrom: ymd(alertFrom) };
+}
+function vKeyOf(date) { const m = date.getMonth(); return date.getFullYear() + '-' + pad(m - (m % 2) + 1); }
+function vPrevKey(key) { const [y, m] = key.split('-').map(Number); return m === 1 ? (y - 1) + '-11' : y + '-' + pad(m - 2); }
+const vNowKey = () => vKeyOf(new Date());
+const vLive = () => vNowKey() >= V_START; // vanaf januari 2027 voor iedereen
+const vVisible = () => !!st.listIds.vaardigheden && (vLive() || st.isAdmin);
+const vActiveSkills = () => st.v.skills.filter(s => !s.archived);
+const vRec = (p, c) => st.v.recs.find(r => r.period === p && r.clientId === String(c));
+function toVRec(i) { const f = i.fields; let sc = {}; try { sc = JSON.parse(f.Scores || '{}'); } catch (e) { } return { spId: i.id, period: f.Periode, clientId: String(f.ClientId), clientName: f.ClientNaam || '', scores: sc, userId: f.AuteurId || '', authorName: f.AuteurNaam || '', createdAt: f.Aangemaakt, updatedAt: f.Bijgewerkt }; }
+function vClients() { // alle deelnemers die de app kent: uit de agenda en uit eerdere scores
+  const m = {};
+  for (const d of Object.values(st.agenda)) for (const i of d.items || []) if (i.clientId) m[String(i.clientId)] = i.clientName || m[i.clientId] || '';
+  for (const r of st.v.recs) if (!m[r.clientId]) m[r.clientId] = r.clientName;
+  return m;
+}
+function vComputeBegeleider(clientId, reports) {
+  const byName = n => (st.team.find(t => t.name === n) || {}).id || '';
+  const rs = reports.filter(r => String(r.clientId) === String(clientId) && r.presence !== 'noshow')
+    .sort((a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date + (a.createdAt || ''))).slice(0, 5);
+  const order = []; const n = {};
+  for (const r of rs) { const u = r.userId || byName(r.authorName); if (!u) continue; if (!(u in n)) { n[u] = 0; order.push(u); } n[u]++; }
+  if (order.length) return order.reduce((best, u) => n[u] > n[best] ? u : best, order[0]); // gelijkspel: meest recente
+  const cnt = {}; // nog geen rapportages: wie het vaakst ingepland staat
+  for (const d of Object.values(st.agenda)) for (const i of d.items || []) if (String(i.clientId) === String(clientId)) for (const u of i.userIds || []) cnt[u] = (cnt[u] || 0) + 1;
+  const ks = Object.keys(cnt); return ks.length ? ks.reduce((a, b) => cnt[b] > cnt[a] ? b : a) : '';
+}
+async function vLoad(force) {
+  if (!st.listIds.vaardigheden) return;
+  if (st.v.loading && !force) return st.v.loading;
+  st.v.loading = (async () => {
+    const teamItems = await getAll(items('team') + '?$expand=fields($select=Title,Data)&$top=50');
+    const sk = teamItems.find(i => i.fields.Title === 'vaardigheden-lijst');
+    st.v.skillsItemId = sk ? sk.id : null;
+    if (sk) { try { const l = JSON.parse(sk.fields.Data || '{}').skills; if (Array.isArray(l) && l.length) st.v.skills = l; } catch (e) { } }
+    st.v.assign = {}; st.v.assignItems = {};
+    for (const i of teamItems) if (/^begeleiders-\d{4}-\d{2}$/.test(i.fields.Title)) { const k = i.fields.Title.slice(12); st.v.assignItems[k] = i.id; try { st.v.assign[k] = JSON.parse(i.fields.Data || '{}').assign || {}; } catch (e) { st.v.assign[k] = {}; } }
+    st.v.recs = (await getAll(`/sites/${st.siteId}/lists/${st.listIds.vaardigheden}/items?$expand=fields($select=${VFIELDS})&$top=999`)).map(toVRec);
+    // begeleiders vastleggen voor de huidige periode (alleen nieuwe deelnemers worden aangevuld)
+    const p = vNowKey(); const a = st.v.assign[p] = st.v.assign[p] || {}; const clients = vClients();
+    const todo = Object.keys(clients).filter(c => !(c in a));
+    if (todo.length) {
+      const reps = await allReports();
+      for (const c of todo) a[c] = vComputeBegeleider(c, reps);
+      const data = JSON.stringify({ assign: a, updatedAt: new Date().toISOString() });
+      try {
+        if (st.v.assignItems[p]) await g('PATCH', items('team') + '/' + st.v.assignItems[p] + '/fields', { Data: data });
+        else { const j = await g('POST', items('team'), { fields: { Title: 'begeleiders-' + p, Data: data } }); st.v.assignItems[p] = j.id; }
+      } catch (e) { /* lezen lukt dan nog steeds; volgende keer opnieuw */ }
+    }
+    st.v.loaded = true;
+  })();
+  try { await st.v.loading; } finally { st.v.loading = null; }
+}
+// Deelnemers van een begeleider in een periode, met of ze al gescoord zijn
+function vStatus(p, teamId) {
+  const a = st.v.assign[p] || {}; const names = vClients();
+  return Object.keys(a).filter(c => !teamId || a[c] === teamId).map(c => ({ clientId: c, name: names[c] || (vRec(p, c) || {}).clientName || 'Deelnemer ' + c, begeleider: a[c], done: !!vRec(p, c) }))
+    .sort((x, y) => x.name.localeCompare(y.name));
+}
+// Wat staat er voor mij open: huidige periode (vanaf twee weken voor het einde) en eerdere periode die nog niet af is
+function vMyOpen() {
+  const me = myTeam(); if (!me || !st.v.loaded || !vLive()) return [];
+  const out = []; const now = vPeriod(vNowKey()); const today = ymd(new Date());
+  const prev = vPrevKey(now.key);
+  if (prev >= V_START) { const o = vStatus(prev, me.id).filter(x => !x.done); if (o.length) out.push({ p: vPeriod(prev), open: o, late: true }); }
+  if (today >= now.alertFrom) { const o = vStatus(now.key, me.id).filter(x => !x.done); if (o.length) out.push({ p: now, open: o, late: false }); }
+  return out;
+}
+function vBanner() {
+  return vMyOpen().map(x => `<div class="note warn"><b>Vaardigheden ${esc(x.p.label)}: nog ${x.open.length} deelnemer${x.open.length === 1 ? '' : 's'} te scoren</b>
+    <p class="small" style="margin:4px 0 8px">${x.late ? 'De periode is voorbij. Graag zo snel mogelijk invullen.' : 'Uiterlijk ' + esc(x.p.endLabel) + '.'}</p><button class="pri" data-vgo="${esc(x.p.key)}">Nu scoren</button></div>`).join('');
+}
+function vScoreBtns(sid, val, prev) {
+  const opts = [['', '–']].concat([0, 1, 2, 3, 4].map(n => [String(n), String(n)]));
+  return `<div class="lv" role="group">${opts.map(([v, t]) => `<button data-sk="${esc(sid)}" data-lv="${v}" aria-pressed="${String(val == null ? '' : val) === v}" title="${v === '' ? 'Niet beoordeeld' : esc(V_LEVELS[+v])}">${t}</button>`).join('')}</div>`
+    + (prev != null && prev !== val ? `<span class="small mute">vorige keer: ${esc(prev)}</span>` : '');
+}
+function vPrevScores(p, c) { const older = st.v.recs.filter(r => r.clientId === String(c) && r.period < p).sort((a, b) => b.period.localeCompare(a.period)); return older.length ? older[0] : null; }
+function renderVaard() {
+  const L = $('#list'); const me = myTeam();
+  if (!st.v.loaded) { L.innerHTML = '<div class="empty">Laden…</div>'; return; }
+  const nowKey = vNowKey(); const p = st.v.period || nowKey; const P = vPeriod(p);
+  const test = p < V_START ? `<div class="note small"><b>Proef.</b> Scores van vóór januari 2027 tellen niet mee. Alleen beheerders zien dit onderdeel tot 1 januari.</div>` : '';
+  const prevKey = vPrevKey(nowKey);
+  const seg = `<div class="seg" role="tablist">${[prevKey, nowKey].filter(k => k >= V_START || st.isAdmin).map(k => `<button role="tab" aria-selected="${k === p}" data-vper="${k}">${esc(vPeriod(k).label)}</button>`).join('')}</div>`;
+  if (st.v.open) {
+    const c = st.v.open; const rec = vRec(p, c); const prev = vPrevScores(p, c); const name = (vStatus(p).find(x => x.clientId === c) || {}).name || (rec || {}).clientName || '';
+    if (!st.v.draft) st.v.draft = Object.assign({}, rec ? rec.scores : prev ? prev.scores : {});
+    const d = st.v.draft; const skills = vActiveSkills();
+    L.innerHTML = test + `<p><a href="#" id="vBack">← Terug naar de lijst</a></p><h2 style="margin:0">${esc(name)}</h2>
+      <p class="small mute" style="margin:2px 0 10px">Vaardigheden ${esc(P.label)}${rec ? ' · laatst opgeslagen door ' + esc(rec.authorName) : prev ? ' · ingevuld met de scores van ' + esc(vPeriod(prev.period).label) + ', pas aan wat veranderd is' : ' · eerste meting'}</p>
+      <details><summary>Wat betekenen 0 tot en met 4?</summary><ol start="0" class="small" style="margin:8px 0 0;padding-left:22px">${V_LEVELS.map(t => `<li>${esc(t)}</li>`).join('')}</ol><p class="small mute">– = niet beoordeeld of niet van toepassing. Telt niet mee.</p></details>
+      ${V_GROUPS.map(gr => { const ss = skills.filter(s => s.group === gr); return ss.length ? `<h3 class="grp">${esc(gr)}</h3>${ss.map(s => `<div class="sk"><div>${esc(s.name)}</div>${vScoreBtns(s.id, d[s.id], prev && !rec ? null : prev ? prev.scores[s.id] : null)}</div>`).join('')}` : ''; }).join('')}
+      <div class="row savebar"><button class="pri" id="vSave">Opslaan</button><button id="vCancel">Annuleren</button></div>`;
+    L.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => { const v = b.dataset.lv; if (v === '') delete d[b.dataset.sk]; else d[b.dataset.sk] = +v; b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    $('#vBack').onclick = $('#vCancel').onclick = e => { e.preventDefault(); st.v.open = ''; st.v.draft = null; render(); };
+    $('#vSave').onclick = async e => { e.target.disabled = true; try { await vSave(p, c, name, d); st.v.open = ''; st.v.draft = null; toast('Opgeslagen, dank je!'); render(); } catch (err) { e.target.disabled = false; toast(err.status === 403 ? 'Je hebt nog geen schrijfrechten op de SharePoint-site.' : 'Opslaan lukte niet, probeer het nog eens'); } };
+    return;
+  }
+  const all = vStatus(p); const mine = me ? all.filter(x => x.begeleider === me.id) : [];
+  const list = st.v.showAll || !me ? all : mine;
+  const done = list.filter(x => x.done).length;
+  const tname = id => (st.team.find(t => t.id === id) || {}).name || 'geen begeleider';
+  L.innerHTML = test + seg +`<p class="small mute" style="margin:0 0 8px">Elke twee maanden scoor je de vaardigheden van je deelnemers. Uiterlijk ${esc(P.endLabel)}.</p>
+    <div class="row small" style="margin:0 0 10px;justify-content:space-between"><span class="mute">${done} van ${list.length} gescoord</span>${me ? `<a href="#" id="vAll">${st.v.showAll ? 'Alleen mijn deelnemers' : 'Alle deelnemers'}</a>` : ''}</div>
+    ${list.map(x => `<article class="card" style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><div><h2>${esc(x.name)}</h2><div class="who">${st.v.showAll || !me ? 'Begeleider: ' + esc(tname(x.begeleider)) : ''}</div></div>
+      <div class="row">${x.done ? '<span class="chip ok">Gescoord</span>' : `<span class="chip">${p < nowKey ? 'Te laat' : 'Nog scoren'}</span>`}<button class="${x.done ? '' : 'pri'}" data-vopen="${esc(x.clientId)}">${x.done ? 'Bekijken' : 'Scoren'}</button></div></article>`).join('')
+    || `<div class="empty">${me && !st.v.showAll ? 'Je hebt in deze periode geen eigen deelnemers. Kijk bij Alle deelnemers.' : 'Nog geen deelnemers bekend.'}</div>`}`;
+  L.querySelectorAll('[data-vopen]').forEach(b => b.onclick = () => { st.v.open = b.dataset.vopen; st.v.draft = null; render(); window.scrollTo(0, 0); });
+  L.querySelectorAll('[data-vper]').forEach(b => b.onclick = async () => { st.v.period = b.dataset.vper; await vEnsureAssign(st.v.period); render(); });
+  const va = $('#vAll'); if (va) va.onclick = e => { e.preventDefault(); st.v.showAll = !st.v.showAll; render(); };
+  bindVgo();
+}
+// Voor een eerdere periode zonder vastgelegde begeleiders: nu alsnog bepalen (alleen lezen, niet opslaan)
+async function vEnsureAssign(p) {
+  if (st.v.assign[p] && Object.keys(st.v.assign[p]).length) return;
+  const reps = await allReports(); const a = st.v.assign[p] = {};
+  for (const c of Object.keys(vClients())) a[c] = vComputeBegeleider(c, reps);
+}
+async function vSave(p, c, name, scores) {
+  const me = myTeam(); const now = new Date().toISOString(); const lid = st.listIds.vaardigheden;
+  const fresh = await getAll(`/sites/${st.siteId}/lists/${lid}/items?$expand=fields($select=${VFIELDS})&$filter=fields/Periode eq ${q(p)}&$top=999`);
+  const ex = fresh.map(toVRec).find(r => r.clientId === String(c)); // voorkomt dubbele regels
+  const fields = { Periode: p, ClientId: String(c), ClientNaam: String(name || ''), Scores: JSON.stringify(scores), AuteurId: me ? me.id : '', AuteurNaam: me ? me.name : (st.account.name || st.email), AuteurEmail: st.email, Bijgewerkt: now };
+  if (ex) await g('PATCH', `/sites/${st.siteId}/lists/${lid}/items/${ex.spId}/fields`, fields);
+  else { fields.Title = p + '_' + c; fields.Aangemaakt = now; await g('POST', `/sites/${st.siteId}/lists/${lid}/items`, { fields }); }
+  await vLoad(true);
+}
+function bindVgo() { document.querySelectorAll('[data-vgo]').forEach(b => b.onclick = async () => { st.mode = 'vaard'; st.v.period = b.dataset.vgo; st.v.open = ''; await vEnsureAssign(st.v.period); render(); window.scrollTo(0, 0); }); }
 
 /* ---------- Inloggen (Microsoft) ---------- */
 let pca = null;
@@ -156,6 +324,7 @@ async function connect() {
   const lists = await getAll(`/sites/${st.siteId}/lists?$select=id,displayName`);
   st.listIds = {}; st.missing = [];
   for (const [k, n] of Object.entries(LISTS)) { const l = lists.find(x => x.displayName === n); if (l) st.listIds[k] = l.id; else st.missing.push(n); }
+  const vl = lists.find(x => x.displayName === VLIST); if (vl) st.listIds.vaardigheden = vl.id; // optioneel: zonder deze lijst werkt de rest gewoon
 }
 
 /* ---------- Gegevens ---------- */
@@ -220,6 +389,17 @@ function render() {
   } else W.innerHTML = `<p class="small mute">Ingelogd als ${esc(me.name)} · <a href="#" id="notMe">niet jij?</a> · <a href="#" id="logout">uitloggen</a></p>`;
   const nm = $('#notMe'); if (nm) nm.onclick = e => { e.preventDefault(); st.teamId = ''; lsSet('vb-teamId:' + st.email, null); render(); };
   const lo = $('#logout'); if (lo) lo.onclick = e => { e.preventDefault(); pca.logoutRedirect({ account: pca.getActiveAccount() }); };
+  if (vVisible() && st.team.length) {
+    const nOpen = vMyOpen().reduce((s, x) => s + x.open.length, 0);
+    W.insertAdjacentHTML('beforeend', `<div class="seg modes" role="tablist"><button role="tab" aria-selected="${st.mode === 'dag'}" data-mode="dag">Dagrapportage</button><button role="tab" aria-selected="${st.mode === 'vaard'}" data-mode="vaard">Vaardigheden${nOpen ? ' (' + nOpen + ')' : ''}</button></div>`);
+    W.querySelectorAll('[data-mode]').forEach(b => b.onclick = async () => { st.mode = b.dataset.mode; st.v.open = ''; st.v.draft = null; render(); if (st.mode === 'vaard' && !st.v.loaded) { try { await vLoad(); } catch (e) { toast('Laden lukte niet'); } render(); } });
+  } else st.mode = 'dag';
+  if (st.mode === 'vaard') {
+    $('#days').innerHTML = ''; $('#title').textContent = 'Vaardigheden'; $('#sub').textContent = 'Elke twee maanden: wat kan je deelnemer al?';
+    renderVaard(); renderAdmin(); return;
+  }
+  if (st.v.loaded) W.insertAdjacentHTML('beforeend', vBanner());
+  bindVgo();
 
   const all = itemsForDay().slice().sort((a, b) => a.start.localeCompare(b.start));
   const mine = me ? all.filter(i => (i.userIds || []).includes(me.id)) : [];
@@ -295,7 +475,8 @@ async function saveReport(id, i, d) {
 function renderAdmin() {
   const A = $('#admin');
   if (!st.isAdmin || !st.siteId) { A.innerHTML = ''; return; }
-  if (A.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
+  if (A.contains(document.activeElement) && /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+  if (st.mode === 'vaard' && A.innerHTML) return; // tijdens scoren het beheer niet steeds opnieuw opbouwen
   const openState = [...A.querySelectorAll('details')].map(d => d.open);
   if (st.missing.length) {
     A.innerHTML = `<h3>Beheer</h3><div class="note"><b>Eenmalig: lijsten aanmaken</b><p class="small mute">Op de SharePoint-site ontbreken nog: ${esc(st.missing.join(', '))}. Deze knop maakt ze aan.</p><button class="pri" id="setup">Lijsten aanmaken</button> <span class="small mute" id="setupMsg"></span></div>`;
@@ -312,7 +493,35 @@ function renderAdmin() {
     <div class="row" style="margin-top:8px"><button id="exCopy">Kopiëren</button><button id="exSave">Als bestand opslaan</button><span class="small mute" id="exMsg"></span></div></details>
   <details><summary>Overzicht ingevuld per dag</summary><div id="ov" class="small mute">Klik om te laden…</div></details>
   <details><summary>Oude rapportages opruimen</summary><p class="small mute">Verwijdert rapportages en agendadagen ouder dan het aantal dagen hieronder uit SharePoint. Haal ze eerst binnen in de dossier-app.</p>
-    <div class="row"><label class="small">Ouder dan <input type="number" id="clDays" value="30" min="7" max="365" style="width:80px"> dagen</label><button id="clGo">Opruimen</button><span class="small mute" id="clMsg"></span></div></details>`;
+    <div class="row"><label class="small">Ouder dan <input type="number" id="clDays" value="30" min="7" max="365" style="width:80px"> dagen</label><button id="clGo">Opruimen</button><span class="small mute" id="clMsg"></span></div></details>
+  ${st.listIds.vaardigheden ? `<details id="skEd"><summary>Vaardighedenlijst aanpassen</summary><p class="small mute">Naam en groep aanpassen, nieuwe toevoegen of archiveren. Gearchiveerde vaardigheden verdwijnen uit het scoren, oude scores blijven bewaard.</p><div id="skRows"></div>
+    <div class="row" style="margin-top:8px"><button id="skAdd">Vaardigheid toevoegen</button><button class="pri" id="skSave">Opslaan</button><span class="small mute" id="skMsg"></span></div></details>`
+    : `<div class="note"><b>Vaardigheden aanzetten</b><p class="small mute">Maakt de lijst ${VLIST} aan op de SharePoint-site. De dagrapportage verandert niet.</p><button class="pri" id="vSetup">Lijst voor vaardigheden aanmaken</button> <span class="small mute" id="vSetupMsg"></span></div>`}`;
+  if (st.listIds.vaardigheden) {
+    let rows = null;
+    const draw = () => { $('#skRows').innerHTML = rows.map((s, i) => `<div class="row" style="margin:0 0 6px;flex-wrap:nowrap${s.archived ? ';opacity:.5' : ''}"><input data-skn="${i}" value="${esc(s.name)}" style="flex:2"><select data-skg="${i}" style="flex:1">${V_GROUPS.map(gr => `<option ${gr === s.group ? 'selected' : ''}>${esc(gr)}</option>`).join('')}</select><label class="small row" style="flex:none;gap:4px"><input type="checkbox" data-ska="${i}" ${s.archived ? 'checked' : ''} style="width:auto">archief</label></div>`).join('');
+      $('#skRows').querySelectorAll('[data-skn]').forEach(x => x.oninput = () => rows[x.dataset.skn].name = x.value);
+      $('#skRows').querySelectorAll('[data-skg]').forEach(x => x.onchange = () => rows[x.dataset.skg].group = x.value);
+      $('#skRows').querySelectorAll('[data-ska]').forEach(x => x.onchange = () => { rows[x.dataset.ska].archived = x.checked; draw(); }); };
+    $('#skEd').ontoggle = async e => { if (!e.target.open || rows) return; $('#skMsg').textContent = 'Laden…'; try { await vLoad(true); } catch (er) { } rows = st.v.skills.map(s => Object.assign({}, s)); $('#skMsg').textContent = ''; draw(); };
+    $('#skAdd').onclick = () => { if (!rows) return; rows.push({ id: 's' + Date.now().toString(36), name: '', group: V_GROUPS[0], archived: false }); draw(); const ins = $('#skRows').querySelectorAll('[data-skn]'); ins[ins.length - 1].focus(); };
+    $('#skSave').onclick = async () => {
+      if (!rows) return; const clean = rows.filter(s => s.name.trim()).map(s => ({ id: s.id, name: s.name.trim(), group: s.group, archived: !!s.archived }));
+      $('#skMsg').textContent = 'Bezig…';
+      try { const data = JSON.stringify({ skills: clean, updatedAt: new Date().toISOString() });
+        if (st.v.skillsItemId) await g('PATCH', items('team') + '/' + st.v.skillsItemId + '/fields', { Data: data });
+        else { const j = await g('POST', items('team'), { fields: { Title: 'vaardigheden-lijst', Data: data } }); st.v.skillsItemId = j.id; }
+        st.v.skills = clean; rows = clean.map(s => Object.assign({}, s)); draw(); $('#skMsg').textContent = 'Opgeslagen'; }
+      catch (er) { $('#skMsg').textContent = 'Mislukt: ' + er.message; }
+    };
+  } else $('#vSetup').onclick = async () => {
+    const msg = $('#vSetupMsg'); msg.textContent = 'Bezig…';
+    const txt = (name, indexed) => ({ name, text: {}, indexed: !!indexed });
+    try { const tk = await setupToken();
+      await g('POST', `/sites/${st.siteId}/lists`, { displayName: VLIST, columns: [txt('Periode', true), txt('ClientId', true), txt('ClientNaam'), { name: 'Scores', text: { allowMultipleLines: true, textType: 'plain', linesForEditing: 6 } }, txt('AuteurId'), txt('AuteurNaam'), txt('AuteurEmail'), txt('Aangemaakt'), txt('Bijgewerkt')], list: { template: 'genericList' } }, { token: tk });
+      await start(); toast('Lijst voor vaardigheden aangemaakt'); }
+    catch (e) { msg.textContent = 'Mislukt: ' + e.message; }
+  };
   A.querySelectorAll('details').forEach((d, i) => { if (openState[i]) d.open = true; });
   $('#agGo').onclick = loadAgendaCode;
   $('#exGo').onclick = makeExport;
@@ -365,8 +574,13 @@ async function makeExport() {
   try {
     const rs = (await allReports()).filter(r => r.date >= ymd(from));
     const out = rs.map(r => ({ id: r.id, agendaId: r.agendaId, date: r.date, clientId: r.clientId, userId: r.userId, userName: r.authorName, presence: r.presence, mood: r.mood, text: r.text, createdAt: r.createdAt, updatedAt: r.updatedAt }));
-    $('#exOut').value = JSON.stringify({ type: 'vb-rapporten', version: 1, generated: new Date().toISOString(), items: out });
-    $('#exMsg').textContent = out.length + ' rapportages';
+    const exp = { type: 'vb-rapporten', version: 1, generated: new Date().toISOString(), items: out };
+    if (st.listIds.vaardigheden) { // vaardigheden gaan mee in dezelfde code; de dossier-app leest ze vanaf de volgende versie
+      await vLoad(true);
+      exp.vaardigheden = { skills: st.v.skills, levels: V_LEVELS, assign: st.v.assign, scores: st.v.recs.map(r => ({ period: r.period, clientId: r.clientId, clientName: r.clientName, scores: r.scores, userId: r.userId, userName: r.authorName, createdAt: r.createdAt, updatedAt: r.updatedAt })) };
+    }
+    $('#exOut').value = JSON.stringify(exp);
+    $('#exMsg').textContent = out.length + ' rapportages' + (exp.vaardigheden ? ', ' + exp.vaardigheden.scores.length + ' vaardigheden-scores' : '');
   } catch (e) { $('#exMsg').textContent = ''; toast('Ophalen lukte niet'); }
 }
 async function loadOverview() {
@@ -391,7 +605,7 @@ async function cleanup() {
 }
 
 /* ---------- Starten ---------- */
-async function refreshDay() { try { await loadDay(); } catch (e) { st.loaded = true; toast('Laden lukte niet'); } if (!Object.keys(st.open).length) render(); }
+async function refreshDay() { if (st.mode === 'vaard') return; try { await loadDay(); } catch (e) { st.loaded = true; toast('Laden lukte niet'); } if (!Object.keys(st.open).length) render(); }
 async function start() {
   st.fatal = '';
   try { await connect(); }
@@ -402,6 +616,8 @@ async function start() {
   if (st.missing.length) { st.fatal = 'De app wordt nog ingericht.' + (st.isAdmin ? ' Gebruik hieronder <b>Lijsten aanmaken</b>.' : ' Probeer het later nog eens.'); render(); return; }
   try { await loadTeam(); await loadAgenda(); await loadDay(); } catch (e) { st.fatal = 'Laden lukte niet: ' + esc(e.message); }
   render();
+  // vaardigheden op de achtergrond laden voor de melding; fouten hier mogen de dagrapportage niet hinderen
+  if (!st.fatal && vVisible()) { try { await vLoad(); if (!Object.keys(st.open).length && !st.v.open) render(); } catch (e) { } }
 }
 (async () => {
   render();
