@@ -32,12 +32,17 @@
       const users = new Map();
       for (const u of ov.teamMembers || []) if (u && u.id) users.set(u.id, { id: u.id, name: u.name, email: (u.email || '').toLowerCase(), type: u.type, suspended: !!u.suspended });
       const todo = [];
-      for (const g of ov.clientGroups || []) { if (g.isArchive && !withArch) continue; for (const c of g.clients || []) if (c && c.href) todo.push({ c, g }); }
+      for (const g of ov.clientGroups || []) { if (g.isArchive && !withArch) continue; for (const c of g.clients || []) if (c && (c.href || c.slug)) todo.push({ c, g }); }
       log(todo.length + ' cliënten gevonden');
       const out = { clients: [], reports: [], goals: [], goalEntries: [], plan: {}, planSchema: null };
-      let done = 0, warned = false;
+      let done = 0, warned = false, skipped = 0;
       const one = async ({ c, g }) => {
-        const path = '/' + c.href.replace(/^\/+/, '');
+        let path = String(c.href || c.slug || '');
+        if (/^https?:/i.test(path)) path = new URL(path).pathname;
+        else if (!path.includes('/')) path = '/' + team + '/' + path + '/';
+        else path = '/' + path.replace(/^\/+/, '');
+        if (!path.startsWith('/' + team + '/')) path = '/' + team + path;
+        if (!path.endsWith('/')) path += '/';
         const d = await get(path, { init: true });
         const cl = d.client || {};
         for (const u of d.usersWithTimelineItems || []) if (u && u.id && !users.has(u.id)) users.set(u.id, { id: u.id, name: String(u.name || '').replace(/^\*/, ''), email: (u.email || '').toLowerCase(), suspended: String(u.name || '').startsWith('*') });
@@ -66,15 +71,17 @@
           for (const e of det.goalEntries || []) out.goalEntries.push({ id: e.id, goalId: e.goal || e.goalId, text: e.text || '', created: iso(e.created) || e.created, deleted: !!e.deleted });
           for (const go of det.goals || d.goals || []) out.goals.push({ id: go.id, clientId: cl.id || c.id, parentId: go.parent || go.parentId || null, name: go.name || go.title || '', created: iso(go.created) || go.created, deleted: !!go.deleted });
         } catch (e) { log('Plan niet gelezen: ' + c.name); }
-        out.clients.push({ id: cl.id || c.id, groupId: g.id, name: cl.name || c.name, firstName: main.name || cl.firstName || '', lastName: main.lastName || cl.lastName || '', prefix: main.prefix || '', dateOfBirth: main.dateOfBirth || '', age: cl.age, city: main.city || cl.city || '', address: cl.address || '', street: main.street || '', houseNumber: main.houseNumber || '', postalCode: main.postalCode || '', email: main.email || '', tel: main.tel || '', telMobile: main.telMobile || '', gender: main.gender || '', bsn: main.bsn || '', tags: cl.tags || main.tags || '', created: iso(cl.created) || cl.created || '', slug: String(c.href).split('/').filter(Boolean).pop() });
+        out.clients.push({ id: cl.id || c.id, groupId: g.id, name: cl.name || c.name, firstName: main.name || cl.firstName || '', lastName: main.lastName || cl.lastName || '', prefix: main.prefix || '', dateOfBirth: main.dateOfBirth || '', age: cl.age, city: main.city || cl.city || '', address: cl.address || '', street: main.street || '', houseNumber: main.houseNumber || '', postalCode: main.postalCode || '', email: main.email || '', tel: main.tel || '', telMobile: main.telMobile || '', gender: main.gender || '', bsn: main.bsn || '', tags: cl.tags || main.tags || '', created: iso(cl.created) || cl.created || '', slug: path.split('/').filter(Boolean).pop() });
         done++; if (done % 5 === 0 || done === todo.length) log(done + ' van ' + todo.length + ' cliënten klaar');
       };
-      const queue = todo.slice(); const workers = Array.from({ length: 4 }, async () => { while (queue.length) { const x = queue.shift(); try { await one(x); } catch (e) { log('Overgeslagen: ' + x.c.name + ' (' + e.message + ')'); } } });
+      const queue = todo.slice(); const workers = Array.from({ length: 4 }, async () => { while (queue.length) { const x = queue.shift(); try { await one(x); } catch (e) { skipped++; if (skipped <= 3) log('Overgeslagen: ' + x.c.name + ' (' + e.message + ')'); } } });
       await Promise.all(workers);
+      if (skipped) log(skipped + ' cliënten overgeslagen');
       const file = { version: 1, meta: { source: 'Cliendo ' + team + ' (aanvulling)', exportedAt: new Date().toISOString(), since }, users: [...users.values()], groups, clients: out.clients, reports: out.reports, goals: out.goals, goalEntries: out.goalEntries, planSchema: out.planSchema, plan: out.plan, contacts: {}, agenda: [], rooster: [], appImports: [], extra: {}, attachments: [] };
       window.__vbExportResult = file;
       const name = 'vanbeets-aanvulling-' + today + '.json';
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: 'application/json' })); a.download = name; document.body.appendChild(a); a.click();
+      if (!out.reports.length) log('LET OP: geen rapportages gevonden. Staat hierboven "Overgeslagen"? Stuur een schermafbeelding van dit venster.');
       log('Klaar: ' + out.reports.length + ' rapportages, ' + out.clients.length + ' cliënten. Bestand: ' + name);
       log('Kies dit bestand in de dossier-app bij Gegevens → Aanvullen uit Cliendo.');
       go.textContent = 'Klaar';
