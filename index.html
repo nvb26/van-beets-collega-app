@@ -147,7 +147,7 @@ const vLive = () => vNowKey() >= V_START; // vanaf januari 2027 voor iedereen
 const vVisible = () => !!st.listIds.vaardigheden && (vLive() || canAdmin());
 const vActiveSkills = () => st.v.skills.filter(s => !s.archived);
 const vRec = (p, c) => st.v.recs.find(r => r.period === p && r.clientId === String(c));
-function toVRec(i) { const f = i.fields; let sc = {}; try { sc = JSON.parse(f.Scores || '{}'); } catch (e) { } return { spId: i.id, period: f.Periode, clientId: String(f.ClientId), clientName: f.ClientNaam || '', scores: sc, userId: f.AuteurId || '', authorName: f.AuteurNaam || '', createdAt: f.Aangemaakt, updatedAt: f.Bijgewerkt }; }
+function toVRec(i) { const f = i.fields; let sc = {}; try { sc = JSON.parse(f.Scores || '{}'); } catch (e) { } return { spId: i.id, period: f.Periode, clientId: String(f.ClientId), clientName: f.ClientNaam || '', scores: sc, createdAt: f.Aangemaakt, updatedAt: f.Bijgewerkt, ...trusted(i, f.AuteurId || '', f.AuteurNaam || '') }; }
 function vClients() { // alle deelnemers die de app kent: uit de agenda en uit eerdere scores
   const m = {};
   for (const d of Object.values(st.agenda)) for (const i of d.items || []) if (i.clientId) m[String(i.clientId)] = i.clientName || m[i.clientId] || '';
@@ -346,7 +346,14 @@ async function loadAgenda() {
   for (const i of its) { try { st.agenda[i.fields.Datum] = { spId: i.id, items: JSON.parse(i.fields.Data || '[]') }; } catch (e) { } }
 }
 const RFIELDS = 'Datum,RapportId,AgendaId,ClientId,ClientNaam,Aanwezig,Gevoel,Tekst,AuteurId,AuteurNaam,AuteurEmail,Aangemaakt,Bijgewerkt';
-function toReport(i) { const f = i.fields; return { spId: i.id, id: f.RapportId, agendaId: f.AgendaId, date: f.Datum, clientId: f.ClientId, clientName: f.ClientNaam, presence: f.Aanwezig || '', mood: f.Gevoel || '', text: f.Tekst || '', userId: f.AuteurId || '', authorName: f.AuteurNaam || '', createdAt: f.Aangemaakt, updatedAt: f.Bijgewerkt }; }
+// Wie iets opsloeg, bepaalt SharePoint zelf (lastModifiedBy): dat kan een collega niet vervalsen, de velden AuteurId/AuteurNaam wel.
+function trusted(i, userId, authorName) {
+  const by = String(((i.lastModifiedBy || {}).user || {}).email || '').toLowerCase();
+  if (!by) return { userId, authorName, savedBy: '', mismatch: false };
+  const m = st.team.find(t => t.email && t.email === by);
+  return { userId: m ? m.id : '', authorName: m ? m.name : by, savedBy: by, mismatch: !m || (userId && userId !== m.id) };
+}
+function toReport(i) { const f = i.fields; return Object.assign({ spId: i.id, id: f.RapportId, agendaId: f.AgendaId, date: f.Datum, clientId: f.ClientId, clientName: f.ClientNaam, presence: f.Aanwezig || '', mood: f.Gevoel || '', text: f.Tekst || '', createdAt: f.Aangemaakt, updatedAt: f.Bijgewerkt }, trusted(i, f.AuteurId || '', f.AuteurNaam || '')); }
 async function loadDay() {
   const its = await getAll(items('rapporten') + `?$expand=fields($select=${RFIELDS})&$filter=fields/Datum eq ${q(st.day)}&$top=500`);
   const next = {}; for (const i of its) { const r = toReport(i); next[r.id] = r; }
@@ -434,7 +441,7 @@ function cardHtml(i, future) {
   const first = String(i.clientName || '').split(' ')[0];
   let body;
   if (future) body = '';
-  else if (r && !open) body = `<div class="done">${presChip(r.presence)} ${r.mood ? `<span class="chip ok">${esc(r.mood)}</span>` : ''} <span class="small mute">door ${esc(r.authorName || '')}</span>${r.text ? `<p>${esc(r.text)}</p>` : ''}<div><button data-edit="${id}" style="margin-top:6px">Aanpassen</button></div></div>`;
+  else if (r && !open) body = `<div class="done">${presChip(r.presence)} ${r.mood ? `<span class="chip ok">${esc(r.mood)}</span>` : ''} <span class="small mute">door ${esc(r.authorName || '')}</span>${r.mismatch ? ' <span class="chip">let op: opgeslagen met ander account</span>' : ''}${r.text ? `<p>${esc(r.text)}</p>` : ''}<div><button data-edit="${id}" style="margin-top:6px">Aanpassen</button></div></div>`;
   else if (open) {
     const d = st.drafts[id] || { presence: r ? r.presence : '', mood: r ? r.mood : '', text: r ? r.text : '' };
     const here = d.presence === 'aanwezig';
@@ -579,11 +586,11 @@ async function makeExport() {
   $('#exMsg').textContent = 'Ophalen…';
   try {
     const rs = (await allReports()).filter(r => r.date >= ymd(from));
-    const out = rs.map(r => ({ id: r.id, agendaId: r.agendaId, date: r.date, clientId: r.clientId, userId: r.userId, userName: r.authorName, presence: r.presence, mood: r.mood, text: r.text, createdAt: r.createdAt, updatedAt: r.updatedAt }));
+    const out = rs.map(r => ({ id: r.id, agendaId: r.agendaId, date: r.date, clientId: r.clientId, userId: r.userId, userName: r.authorName, savedBy: r.savedBy, mismatch: r.mismatch, presence: r.presence, mood: r.mood, text: r.text, createdAt: r.createdAt, updatedAt: r.updatedAt }));
     const exp = { type: 'vb-rapporten', version: 1, generated: new Date().toISOString(), items: out };
     if (st.listIds.vaardigheden) { // vaardigheden gaan mee in dezelfde code; de dossier-app leest ze vanaf de volgende versie
       await vLoad(true);
-      exp.vaardigheden = { skills: st.v.skills, levels: V_LEVELS, assign: st.v.assign, scores: st.v.recs.map(r => ({ period: r.period, clientId: r.clientId, clientName: r.clientName, scores: r.scores, userId: r.userId, userName: r.authorName, createdAt: r.createdAt, updatedAt: r.updatedAt })) };
+      exp.vaardigheden = { skills: st.v.skills, levels: V_LEVELS, assign: st.v.assign, scores: st.v.recs.map(r => ({ period: r.period, clientId: r.clientId, clientName: r.clientName, scores: r.scores, userId: r.userId, userName: r.authorName, savedBy: r.savedBy, mismatch: r.mismatch, createdAt: r.createdAt, updatedAt: r.updatedAt })) };
     }
     $('#exOut').value = JSON.stringify(exp);
     $('#exMsg').textContent = out.length + ' rapportages' + (exp.vaardigheden ? ', ' + exp.vaardigheden.scores.length + ' vaardigheden-scores' : '');
