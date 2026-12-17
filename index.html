@@ -144,7 +144,7 @@ function vKeyOf(date) { const m = date.getMonth(); return date.getFullYear() + '
 function vPrevKey(key) { const [y, m] = key.split('-').map(Number); return m === 1 ? (y - 1) + '-11' : y + '-' + pad(m - 2); }
 const vNowKey = () => vKeyOf(new Date());
 const vLive = () => vNowKey() >= V_START; // vanaf januari 2027 voor iedereen
-const vVisible = () => !!st.listIds.vaardigheden && (vLive() || st.isAdmin);
+const vVisible = () => !!st.listIds.vaardigheden && (vLive() || canAdmin());
 const vActiveSkills = () => st.v.skills.filter(s => !s.archived);
 const vRec = (p, c) => st.v.recs.find(r => r.period === p && r.clientId === String(c));
 function toVRec(i) { const f = i.fields; let sc = {}; try { sc = JSON.parse(f.Scores || '{}'); } catch (e) { } return { spId: i.id, period: f.Periode, clientId: String(f.ClientId), clientName: f.ClientNaam || '', scores: sc, userId: f.AuteurId || '', authorName: f.AuteurNaam || '', createdAt: f.Aangemaakt, updatedAt: f.Bijgewerkt }; }
@@ -223,7 +223,7 @@ function renderVaard() {
   const nowKey = vNowKey(); const p = st.v.period || nowKey; const P = vPeriod(p);
   const test = p < V_START ? `<div class="note small"><b>Proef.</b> Scores van vóór januari 2027 tellen niet mee. Alleen beheerders zien dit onderdeel tot 1 januari.</div>` : '';
   const prevKey = vPrevKey(nowKey);
-  const seg = `<div class="seg" role="tablist">${[prevKey, nowKey].filter(k => k >= V_START || st.isAdmin).map(k => `<button role="tab" aria-selected="${k === p}" data-vper="${k}">${esc(vPeriod(k).label)}</button>`).join('')}</div>`;
+  const seg = `<div class="seg" role="tablist">${[prevKey, nowKey].filter(k => k >= V_START || canAdmin()).map(k => `<button role="tab" aria-selected="${k === p}" data-vper="${k}">${esc(vPeriod(k).label)}</button>`).join('')}</div>`;
   if (st.v.open) {
     const c = st.v.open; const rec = vRec(p, c); const prev = vPrevScores(p, c); const name = (vStatus(p).find(x => x.clientId === c) || {}).name || (rec || {}).clientName || '';
     if (!st.v.draft) st.v.draft = Object.assign({}, rec ? rec.scores : prev ? prev.scores : {});
@@ -333,9 +333,12 @@ async function loadTeam() {
   const it = its.find(i => i.fields.Title === 'lijst');
   st.team = it ? (JSON.parse(it.fields.Data || '{}').members || []) : [];
   st.teamItemId = it ? it.id : null;
-  const saved = lsGet('vb-teamId:' + st.email);
-  if (saved && st.team.find(t => t.id === saved)) st.teamId = saved;
-  else { const m = st.team.find(x => x.email && x.email === st.email); st.teamId = m ? m.id : ''; }
+  // Wie je bent volgt uit je Microsoft-account. Staat je werkadres bij de teamgenoten, dan ben je die naam en kun je niet wisselen.
+  // Alleen zolang je adres er nog niet bij staat, kies je zelf, en dan alleen uit namen zonder werkadres.
+  const m = st.team.find(x => x.email && x.email === st.email);
+  const saved = lsGet('vb-teamId:' + st.email); const s = saved && st.team.find(t => t.id === saved);
+  st.locked = !!m;
+  st.teamId = m ? m.id : (s && !s.email ? s.id : '');
 }
 async function loadAgenda() {
   const its = await getAll(items('agenda') + '?$expand=fields($select=Datum,Data)&$top=500');
@@ -353,6 +356,8 @@ async function allReports() { return (await getAll(items('rapporten') + `?$expan
 
 /* ---------- Weergave ---------- */
 function myTeam() { return st.team.find(t => t.id === st.teamId); }
+// Beheer alleen onder je eigen naam: beheerder-account én (zodra je adres bij de teamgenoten staat) die naam gekoppeld.
+function canAdmin() { if (!st.isAdmin) return false; if (!st.team.length) return true; const own = st.team.find(t => t.email && t.email === st.email); return !!own && st.teamId === own.id; }
 function itemsForDay() { const a = st.agenda[st.day]; return a ? (a.items || []) : []; }
 function dayButtons() {
   const t = new Date(); const opts = [];
@@ -384,9 +389,10 @@ function render() {
   if (!st.team.length) W.innerHTML = '<div class="note">Er staat nog geen agenda klaar. Die wordt vanuit de dossier-app op deze pagina gezet.</div>';
   else if (!me) {
     W.innerHTML = `<div class="note"><b>Wie ben jij?</b><p class="small mute">Kies je naam, dan zie je je eigen afspraken. Dit hoef je maar één keer te doen.</p>
-      <div class="row"><select id="pickMe"><option value="">Kies je naam</option>${st.team.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select><button class="pri" id="pickOk">Opslaan</button></div></div>`;
-    $('#pickOk').onclick = () => { const v = $('#pickMe').value; if (!v) return; st.teamId = v; lsSet('vb-teamId:' + st.email, v); render(); };
-  } else W.innerHTML = `<p class="small mute">Ingelogd als ${esc(me.name)} · <a href="#" id="notMe">niet jij?</a> · <a href="#" id="logout">uitloggen</a></p>`;
+      <div class="row"><select id="pickMe"><option value="">Kies je naam</option>${st.team.filter(t => !t.email).map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select><button class="pri" id="pickOk">Opslaan</button></div>
+      <p class="small mute">Staat je naam er niet tussen? Dan hoort die bij een ander werkadres. Je bent ingelogd als ${esc(st.email)}. Vraag de beheerder om dit adres bij jouw naam te zetten.</p></div>`;
+    $('#pickOk').onclick = () => { const v = $('#pickMe').value; const t = st.team.find(x => x.id === v); if (!t || t.email) return; st.teamId = v; lsSet('vb-teamId:' + st.email, v); render(); };
+  } else W.innerHTML = `<p class="small mute">Ingelogd als ${esc(me.name)}${canAdmin() ? ' (beheerder)' : ''}${st.locked ? '' : ' · <a href="#" id="notMe">niet jij?</a>'} · <a href="#" id="logout">uitloggen</a></p>`;
   const nm = $('#notMe'); if (nm) nm.onclick = e => { e.preventDefault(); st.teamId = ''; lsSet('vb-teamId:' + st.email, null); render(); };
   const lo = $('#logout'); if (lo) lo.onclick = e => { e.preventDefault(); pca.logoutRedirect({ account: pca.getActiveAccount() }); };
   if (vVisible() && st.team.length) {
@@ -474,7 +480,7 @@ async function saveReport(id, i, d) {
 /* ---------- Beheer ---------- */
 function renderAdmin() {
   const A = $('#admin');
-  if (!st.isAdmin || !st.siteId) { A.innerHTML = ''; return; }
+  if (!canAdmin() || !st.siteId) { A.innerHTML = ''; return; }
   if (A.contains(document.activeElement) && /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
   if (st.mode === 'vaard' && A.innerHTML) return; // tijdens scoren het beheer niet steeds opnieuw opbouwen
   const openState = [...A.querySelectorAll('details')].map(d => d.open);
@@ -613,7 +619,7 @@ async function start() {
     st.fatal = e.status === 403 || e.status === 404 ? 'Je hebt nog geen toegang tot de SharePoint-site van de collega-app. Vraag de beheerder om je toe te voegen.' : 'Kan de gegevens niet bereiken: ' + esc(e.message);
     render(); return;
   }
-  if (st.missing.length) { st.fatal = 'De app wordt nog ingericht.' + (st.isAdmin ? ' Gebruik hieronder <b>Lijsten aanmaken</b>.' : ' Probeer het later nog eens.'); render(); return; }
+  if (st.missing.length) { st.fatal = 'De app wordt nog ingericht.' + (canAdmin() ? ' Gebruik hieronder <b>Lijsten aanmaken</b>.' : ' Probeer het later nog eens.'); render(); return; }
   try { await loadTeam(); await loadAgenda(); await loadDay(); } catch (e) { st.fatal = 'Laden lukte niet: ' + esc(e.message); }
   render();
   // vaardigheden op de achtergrond laden voor de melding; fouten hier mogen de dagrapportage niet hinderen

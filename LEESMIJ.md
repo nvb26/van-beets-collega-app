@@ -76,6 +76,12 @@ Begeleiders scoren elke twee maanden de vaardigheden van hun deelnemers (0–4, 
 6. **Beheer → Vaardighedenlijst aanpassen**: namen, groepen, nieuwe vaardigheden, archiveren. Oude scores blijven bewaard.
 7. **Beheer → Rapportages kopiëren** neemt de vaardigheden mee in dezelfde code voor de dossier-app.
 
+## Wie je bent en wie Beheer ziet
+
+- Staat je werkadres bij de teamgenoten (dossier-app), dan ben je automatisch die naam en kun je niet wisselen.
+- Staat het er (nog) niet bij, dan kies je je naam, maar alleen uit namen zonder werkadres.
+- Beheer zie je alleen als je account in `beheerders` (config.js) staat én je onder je eigen naam bent ingelogd. Zolang er nog geen teamlijst is (eerste inrichting), volstaat het account.
+
 ## Als het niet werkt
 
 | Melding | Oplossing |
