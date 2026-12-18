@@ -67,6 +67,17 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:5px 6px;b
 .lv button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:light-dark(#fff,#0f1a11)}
 .lv button[data-lv=""][aria-pressed=true]{background:var(--line);border-color:var(--mute);color:var(--ink)}
 .savebar{position:sticky;bottom:0;background:var(--bg);padding:10px 0;margin-top:10px;border-top:1px solid var(--line)}
+dialog#dlg{border:0;border-radius:16px;padding:0;width:min(560px,100vw - 16px);max-height:calc(100dvh - 16px);background:var(--paper);color:var(--ink);box-shadow:0 10px 40px rgba(0,0,0,.35)}
+dialog#dlg::backdrop{background:rgba(0,0,0,.45)}
+.dlg{padding:16px;display:block}
+.dlg textarea{margin-top:8px;min-height:90px}
+.dlg details{margin:10px 0 0}
+.moods.locs button{flex:1 1 40%}
+.moods button[aria-pressed=true]{font-weight:600}
+.pick{display:block;width:100%;text-align:left;margin:0 0 6px}
+.hist{border-top:1px solid var(--line);padding:8px 0}.hist p{margin:4px 0 0;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+h3.gemeld{border-top:2px solid var(--line);padding-top:14px;margin-top:22px}
+@media(max-width:520px){dialog#dlg{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:16px 16px 0 0}}
 @media(max-width:520px){.sk{grid-template-columns:1fr}.sk>span{text-align:left}}
 @media(max-width:420px){.card{grid-template-columns:1fr}.card .tm{font-size:17px}.card .tm small{display:inline;margin-left:6px}}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
@@ -83,6 +94,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:5px 6px;b
   <div id="list"><div class="empty">Laden…</div></div>
   <div id="admin"></div>
 </div>
+<dialog id="dlg" aria-label="Deelnemer"></dialog>
 <div class="toast" id="toast" role="status"></div>
 <script src="./config.js"></script>
 <script src="./msal-browser.min.js"></script>
@@ -95,7 +107,10 @@ const SCOPES = ['User.Read', 'Sites.ReadWrite.All'];
 const SETUP_SCOPES = ['Sites.Manage.All'];
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const MOODS = ['Goed', 'Wisselend', 'Moeilijk'];
-const PRES = { aanwezig: { label: 'Aanwezig', c: '#2e8b3e', bg: 'light-dark(#e3f3e5,#1d3a22)' }, afwezig: { label: 'Niet aanwezig', c: '#c0392b', bg: 'light-dark(#fbe4e1,#3d1f1b)' }, noshow: { label: 'No show', c: '#2f6fd0', bg: 'light-dark(#e2ecfb,#1a2a45)' } };
+// 'afwezig' heet in beeld "Afgemeld": op tijd afgemeld, meer dan 24 uur van tevoren. De sleutel blijft 'afwezig' voor de dossier-app.
+const PRES = { aanwezig: { label: 'Aanwezig', c: '#2e8b3e', bg: 'light-dark(#e3f3e5,#1d3a22)', hint: '' }, afwezig: { label: 'Afgemeld', c: '#c0392b', bg: 'light-dark(#fbe4e1,#3d1f1b)', hint: 'meer dan 24 uur van tevoren' }, noshow: { label: 'No show', c: '#2f6fd0', bg: 'light-dark(#e2ecfb,#1a2a45)', hint: 'later of niet afgemeld' } };
+const LOCS = ['Loods', 'Hiddema State', 'Begraafplaats', 'Buitenteam'];
+const HIST_DAYS = 14;
 const DAGEN = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
 const MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 const $ = s => document.querySelector(s);
@@ -108,16 +123,17 @@ const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return 
 const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } };
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 3200); }
 
-const st = { view: 'mine', mode: 'dag', account: null, email: '', isAdmin: false, siteId: '', listIds: {}, missing: [], fatal: '', team: [], teamId: '', day: ymd(new Date()), agenda: {}, reports: {}, open: {}, drafts: {}, loaded: false };
+const st = { hist: null, histAt: 0, clients: [], needExtra: false, view: 'mine', mode: 'dag', account: null, email: '', isAdmin: false, siteId: '', listIds: {}, missing: [], fatal: '', team: [], teamId: '', day: ymd(new Date()), agenda: {}, reports: {}, open: {}, drafts: {}, loaded: false };
 
 /* ---------- Vaardigheden (checklijst ISO 7.2, KWA-VC-001) ----------
-   Elke twee maanden scoort de begeleider zijn deelnemers op een schaal 0–4. Leeg = niet beoordeeld.
+   Elke twee maanden scoort de begeleider zijn deelnemers op een schaal 0–5. Leeg = niet beoordeeld.
    Begeleider = wie van de laatste 5 rapportages over de deelnemer het vaakst schreef; vast per periode.
    Melding vanaf twee weken voor het einde van de periode, eerste periode jan–feb 2027. */
 const VLIST = 'CollegaVaardigheden';
-const V_START = '2027-01'; // eerste periode die meetelt; daarvoor alleen zichtbaar voor beheerders (proef)
+const V_START = '2027-01'; // eerste periode die meetelt voor ISO
+const V_PROEF = '2026-11'; // nov–dec 2026: proef voor iedereen; scores worden het startpunt voor januari
 const V_GROUPS = ['Groen', 'Werkplaats/hout', 'Grondwerk/machines', 'Schoonmaak'];
-const V_LEVELS = ['Kent de machine en weet waarvoor die is', 'Kan hem starten en bedienen', 'Gebruikt hem goed en veilig en ruimt op', 'Weet hoe het reguliere onderhoud moet plaatsvinden', 'Kan zelf kleine reparaties uitvoeren'];
+const V_LEVELS = ['Kent de machine en weet waarvoor die is', 'Kan ermee werken onder begeleiding', 'Kan hem zelfstandig starten en bedienen', 'Gebruikt hem goed en veilig en ruimt op', 'Weet hoe het reguliere onderhoud moet plaatsvinden', 'Kan zelf kleine reparaties uitvoeren'];
 const V_DEFAULT = [
   ['Groen', 'onkruidborstel', 'Onkruidborstel'], ['Groen', 'duwmaaier', 'Duwmaaier'], ['Groen', 'duwmaaier-ond', 'Duwmaaier met ondersteuning'], ['Groen', 'kantjessnijder', 'Kantjessnijder'],
   ['Groen', 'bosmaaier-benzine', 'Benzine bosmaaier'], ['Groen', 'bosmaaier-elektrisch', 'Elektrische bosmaaier'], ['Groen', 'heggeschaar', 'Elektrische heggeschaar'], ['Groen', 'bladblazer-benzine', 'Benzine bladblazer'],
@@ -143,8 +159,8 @@ function vPeriod(key) {
 function vKeyOf(date) { const m = date.getMonth(); return date.getFullYear() + '-' + pad(m - (m % 2) + 1); }
 function vPrevKey(key) { const [y, m] = key.split('-').map(Number); return m === 1 ? (y - 1) + '-11' : y + '-' + pad(m - 2); }
 const vNowKey = () => vKeyOf(new Date());
-const vLive = () => vNowKey() >= V_START; // vanaf januari 2027 voor iedereen
-const vVisible = () => !!st.listIds.vaardigheden && (vLive() || canAdmin());
+const vLive = () => vNowKey() >= V_START; // meldingen vanaf januari 2027
+const vVisible = () => !!st.listIds.vaardigheden; // voor iedereen; nov–dec 2026 is proef
 const vActiveSkills = () => st.v.skills.filter(s => !s.archived);
 const vRec = (p, c) => st.v.recs.find(r => r.period === p && r.clientId === String(c));
 function toVRec(i) { const f = i.fields; let sc = {}; try { sc = JSON.parse(f.Scores || '{}'); } catch (e) { } return { spId: i.id, period: f.Periode, clientId: String(f.ClientId), clientName: f.ClientNaam || '', scores: sc, createdAt: f.Aangemaakt, updatedAt: f.Bijgewerkt, ...trusted(i, f.AuteurId || '', f.AuteurNaam || '') }; }
@@ -156,13 +172,14 @@ function vClients() { // alle deelnemers die de app kent: uit de agenda en uit e
 }
 function vComputeBegeleider(clientId, reports) {
   const byName = n => (st.team.find(t => t.name === n) || {}).id || '';
+  const active = u => { const t = st.team.find(x => x.id === u); return !!t && !t.inactive; }; // oud-collega's worden geen begeleider
   const rs = reports.filter(r => String(r.clientId) === String(clientId) && r.presence !== 'noshow')
     .sort((a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date + (a.createdAt || ''))).slice(0, 5);
   const order = []; const n = {};
-  for (const r of rs) { const u = r.userId || byName(r.authorName); if (!u) continue; if (!(u in n)) { n[u] = 0; order.push(u); } n[u]++; }
+  for (const r of rs) { const u = r.userId || byName(r.authorName); if (!u || !active(u)) continue; if (!(u in n)) { n[u] = 0; order.push(u); } n[u]++; }
   if (order.length) return order.reduce((best, u) => n[u] > n[best] ? u : best, order[0]); // gelijkspel: meest recente
   const cnt = {}; // nog geen rapportages: wie het vaakst ingepland staat
-  for (const d of Object.values(st.agenda)) for (const i of d.items || []) if (String(i.clientId) === String(clientId)) for (const u of i.userIds || []) cnt[u] = (cnt[u] || 0) + 1;
+  for (const d of Object.values(st.agenda)) for (const i of d.items || []) if (String(i.clientId) === String(clientId)) for (const u of i.userIds || []) if (active(u)) cnt[u] = (cnt[u] || 0) + 1;
   const ks = Object.keys(cnt); return ks.length ? ks.reduce((a, b) => cnt[b] > cnt[a] ? b : a) : '';
 }
 async function vLoad(force) {
@@ -212,7 +229,7 @@ function vBanner() {
     <p class="small" style="margin:4px 0 8px">${x.late ? 'De periode is voorbij. Graag zo snel mogelijk invullen.' : 'Uiterlijk ' + esc(x.p.endLabel) + '.'}</p><button class="pri" data-vgo="${esc(x.p.key)}">Nu scoren</button></div>`).join('');
 }
 function vScoreBtns(sid, val, prev) {
-  const opts = [['', '–']].concat([0, 1, 2, 3, 4].map(n => [String(n), String(n)]));
+  const opts = [['', '–']].concat([0, 1, 2, 3, 4, 5].map(n => [String(n), String(n)]));
   return `<div class="lv" role="group">${opts.map(([v, t]) => `<button data-sk="${esc(sid)}" data-lv="${v}" aria-pressed="${String(val == null ? '' : val) === v}" title="${v === '' ? 'Niet beoordeeld' : esc(V_LEVELS[+v])}">${t}</button>`).join('')}</div>`
     + (prev != null && prev !== val ? `<span class="small mute">vorige keer: ${esc(prev)}</span>` : '');
 }
@@ -221,16 +238,16 @@ function renderVaard() {
   const L = $('#list'); const me = myTeam();
   if (!st.v.loaded) { L.innerHTML = '<div class="empty">Laden…</div>'; return; }
   const nowKey = vNowKey(); const p = st.v.period || nowKey; const P = vPeriod(p);
-  const test = p < V_START ? `<div class="note small"><b>Proef.</b> Scores van vóór januari 2027 tellen niet mee. Alleen beheerders zien dit onderdeel tot 1 januari.</div>` : '';
+  const test = p < V_START ? `<div class="note small"><b>Proef tot 1 januari.</b> Oefen gerust. Deze scores tellen niet mee voor ISO, maar staan in januari al ingevuld: dan pas je alleen aan wat veranderd is.</div>` : '';
   const prevKey = vPrevKey(nowKey);
-  const seg = `<div class="seg" role="tablist">${[prevKey, nowKey].filter(k => k >= V_START || canAdmin()).map(k => `<button role="tab" aria-selected="${k === p}" data-vper="${k}">${esc(vPeriod(k).label)}</button>`).join('')}</div>`;
+  const seg = `<div class="seg" role="tablist">${[prevKey, nowKey].filter(k => k >= V_PROEF).map(k => `<button role="tab" aria-selected="${k === p}" data-vper="${k}">${esc(vPeriod(k).label)}</button>`).join('')}</div>`;
   if (st.v.open) {
     const c = st.v.open; const rec = vRec(p, c); const prev = vPrevScores(p, c); const name = (vStatus(p).find(x => x.clientId === c) || {}).name || (rec || {}).clientName || '';
     if (!st.v.draft) st.v.draft = Object.assign({}, rec ? rec.scores : prev ? prev.scores : {});
     const d = st.v.draft; const skills = vActiveSkills();
     L.innerHTML = test + `<p><a href="#" id="vBack">← Terug naar de lijst</a></p><h2 style="margin:0">${esc(name)}</h2>
       <p class="small mute" style="margin:2px 0 10px">Vaardigheden ${esc(P.label)}${rec ? ' · laatst opgeslagen door ' + esc(rec.authorName) : prev ? ' · ingevuld met de scores van ' + esc(vPeriod(prev.period).label) + ', pas aan wat veranderd is' : ' · eerste meting'}</p>
-      <details><summary>Wat betekenen 0 tot en met 4?</summary><ol start="0" class="small" style="margin:8px 0 0;padding-left:22px">${V_LEVELS.map(t => `<li>${esc(t)}</li>`).join('')}</ol><p class="small mute">– = niet beoordeeld of niet van toepassing. Telt niet mee.</p></details>
+      <details><summary>Wat betekenen 0 tot en met 5?</summary><ol start="0" class="small" style="margin:8px 0 0;padding-left:22px">${V_LEVELS.map(t => `<li>${esc(t)}</li>`).join('')}</ol><p class="small mute">Een stap omhoog pas als je deelnemer het zelfstandig kan, zonder dat jij ernaast staat. – = niet beoordeeld of niet van toepassing.</p></details>
       ${V_GROUPS.map(gr => { const ss = skills.filter(s => s.group === gr); return ss.length ? `<h3 class="grp">${esc(gr)}</h3>${ss.map(s => `<div class="sk"><div>${esc(s.name)}</div>${vScoreBtns(s.id, d[s.id], prev && !rec ? null : prev ? prev.scores[s.id] : null)}</div>`).join('')}` : ''; }).join('')}
       <div class="row savebar"><button class="pri" id="vSave">Opslaan</button><button id="vCancel">Annuleren</button></div>`;
     L.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => { const v = b.dataset.lv; if (v === '') delete d[b.dataset.sk]; else d[b.dataset.sk] = +v; b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
@@ -242,7 +259,7 @@ function renderVaard() {
   const list = st.v.showAll || !me ? all : mine;
   const done = list.filter(x => x.done).length;
   const tname = id => (st.team.find(t => t.id === id) || {}).name || 'geen begeleider';
-  L.innerHTML = test + seg +`<p class="small mute" style="margin:0 0 8px">Elke twee maanden scoor je de vaardigheden van je deelnemers. Uiterlijk ${esc(P.endLabel)}.</p>
+  L.innerHTML = test + seg +`<p class="small mute" style="margin:0 0 8px">Scoor wanneer je iets nieuws ziet; elke twee maanden moet iedereen gescoord zijn. Uiterlijk ${esc(P.endLabel)}.</p>
     <div class="row small" style="margin:0 0 10px;justify-content:space-between"><span class="mute">${done} van ${list.length} gescoord</span>${me ? `<a href="#" id="vAll">${st.v.showAll ? 'Alleen mijn deelnemers' : 'Alle deelnemers'}</a>` : ''}</div>
     ${list.map(x => `<article class="card" style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><div><h2>${esc(x.name)}</h2><div class="who">${st.v.showAll || !me ? 'Begeleider: ' + esc(tname(x.begeleider)) : ''}</div></div>
       <div class="row">${x.done ? '<span class="chip ok">Gescoord</span>' : `<span class="chip">${p < nowKey ? 'Te laat' : 'Nog scoren'}</span>`}<button class="${x.done ? '' : 'pri'}" data-vopen="${esc(x.clientId)}">${x.done ? 'Bekijken' : 'Scoren'}</button></div></article>`).join('')
@@ -325,6 +342,9 @@ async function connect() {
   st.listIds = {}; st.missing = [];
   for (const [k, n] of Object.entries(LISTS)) { const l = lists.find(x => x.displayName === n); if (l) st.listIds[k] = l.id; else st.missing.push(n); }
   const vl = lists.find(x => x.displayName === VLIST); if (vl) st.listIds.vaardigheden = vl.id; // optioneel: zonder deze lijst werkt de rest gewoon
+  // Kolom Extra (locatie, te laat afgemeld, toegevoegd, twee antwoorden) kwam later; zonder die kolom werkt opslaan nog, zonder die gegevens
+  st.needExtra = false;
+  if (st.listIds.rapporten) { try { const cols = await getAll(`/sites/${st.siteId}/lists/${st.listIds.rapporten}/columns?$select=name`); st.needExtra = !cols.some(c => c.name === 'Extra'); } catch (e) { } }
 }
 
 /* ---------- Gegevens ---------- */
@@ -333,9 +353,11 @@ async function loadTeam() {
   const it = its.find(i => i.fields.Title === 'lijst');
   st.team = it ? (JSON.parse(it.fields.Data || '{}').members || []) : [];
   st.teamItemId = it ? it.id : null;
+  const dl = its.find(i => i.fields.Title === 'deelnemers'); st.clientsItemId = dl ? dl.id : null;
+  try { st.clients = dl ? (JSON.parse(dl.fields.Data || '{}').clients || []) : []; } catch (e) { st.clients = []; }
   // Wie je bent volgt uit je Microsoft-account. Staat je werkadres bij de teamgenoten, dan ben je die naam en kun je niet wisselen.
   // Alleen zolang je adres er nog niet bij staat, kies je zelf, en dan alleen uit namen zonder werkadres.
-  const m = st.team.find(x => x.email && x.email === st.email);
+  const m = st.team.find(x => x.email && x.email === st.email && !x.inactive) || st.team.find(x => x.email && x.email === st.email);
   const saved = lsGet('vb-teamId:' + st.email); const s = saved && st.team.find(t => t.id === saved);
   st.locked = !!m;
   st.teamId = m ? m.id : (s && !s.email ? s.id : '');
@@ -345,7 +367,8 @@ async function loadAgenda() {
   st.agenda = {};
   for (const i of its) { try { st.agenda[i.fields.Datum] = { spId: i.id, items: JSON.parse(i.fields.Data || '[]') }; } catch (e) { } }
 }
-const RFIELDS = 'Datum,RapportId,AgendaId,ClientId,ClientNaam,Aanwezig,Gevoel,Tekst,AuteurId,AuteurNaam,AuteurEmail,Aangemaakt,Bijgewerkt';
+const RFIELDS_BASE = 'Datum,RapportId,AgendaId,ClientId,ClientNaam,Aanwezig,Gevoel,Tekst,AuteurId,AuteurNaam,AuteurEmail,Aangemaakt,Bijgewerkt';
+const rfields = () => RFIELDS_BASE + (st.needExtra ? '' : ',Extra');
 // Wie iets opsloeg, bepaalt SharePoint zelf (lastModifiedBy): dat kan een collega niet vervalsen, de velden AuteurId/AuteurNaam wel.
 function trusted(i, userId, authorName) {
   const by = String(((i.lastModifiedBy || {}).user || {}).email || '').toLowerCase();
@@ -353,17 +376,30 @@ function trusted(i, userId, authorName) {
   const m = st.team.find(t => t.email && t.email === by);
   return { userId: m ? m.id : '', authorName: m ? m.name : by, savedBy: by, mismatch: !m || (userId && userId !== m.id) };
 }
-function toReport(i) { const f = i.fields; return Object.assign({ spId: i.id, id: f.RapportId, agendaId: f.AgendaId, date: f.Datum, clientId: f.ClientId, clientName: f.ClientNaam, presence: f.Aanwezig || '', mood: f.Gevoel || '', text: f.Tekst || '', createdAt: f.Aangemaakt, updatedAt: f.Bijgewerkt }, trusted(i, f.AuteurId || '', f.AuteurNaam || '')); }
+function toReport(i) {
+  const f = i.fields; let x = {}; try { x = JSON.parse(f.Extra || '{}') || {}; } catch (e) { }
+  return Object.assign({ spId: i.id, id: f.RapportId, agendaId: f.AgendaId, date: f.Datum, clientId: f.ClientId, clientName: f.ClientNaam, presence: f.Aanwezig || '', mood: f.Gevoel || '', text: f.Tekst || '', createdAt: f.Aangemaakt, updatedAt: f.Bijgewerkt,
+    loc: LOCS.includes(x.loc) ? x.loc : '', late: x.late === 'ja' || x.late === 'nee' ? x.late : '', added: !!x.added, conflict: x.conflict && typeof x.conflict === 'object' ? { presence: String(x.conflict.presence || ''), by: String(x.conflict.by || ''), at: String(x.conflict.at || '') } : null }, trusted(i, f.AuteurId || '', f.AuteurNaam || ''));
+}
 async function loadDay() {
-  const its = await getAll(items('rapporten') + `?$expand=fields($select=${RFIELDS})&$filter=fields/Datum eq ${q(st.day)}&$top=500`);
+  const its = await getAll(items('rapporten') + `?$expand=fields($select=${rfields()})&$filter=fields/Datum eq ${q(st.day)}&$top=500`);
   const next = {}; for (const i of its) { const r = toReport(i); next[r.id] = r; }
   st.reports = next; st.loaded = true;
 }
-async function allReports() { return (await getAll(items('rapporten') + `?$expand=fields($select=${RFIELDS})&$top=999`)).map(toReport); }
+async function allReports() { return (await getAll(items('rapporten') + `?$expand=fields($select=${rfields()})&$top=999`)).map(toReport); }
+// Eerdere rapportages (laatste 14 dagen, alleen uit de collega-app); bewaard voor twee minuten
+async function loadHist(force) {
+  if (st.hist && !force && Date.now() - st.histAt < 120000) return st.hist;
+  const from = new Date(); from.setDate(from.getDate() - HIST_DAYS);
+  st.hist = (await getAll(items('rapporten') + `?$expand=fields($select=${rfields()})&$filter=fields/Datum ge ${q(ymd(from))}&$top=999`)).map(toReport); st.histAt = Date.now();
+  return st.hist;
+}
+const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 
 /* ---------- Weergave ---------- */
 function myTeam() { return st.team.find(t => t.id === st.teamId); }
 // Beheer alleen onder je eigen naam: beheerder-account én (zodra je adres bij de teamgenoten staat) die naam gekoppeld.
+const canCleanup = () => canAdmin() && (CFG.opruimers || []).map(e => String(e).toLowerCase()).includes(st.email);
 function canAdmin() { if (!st.isAdmin) return false; if (!st.team.length) return true; const own = st.team.find(t => t.email && t.email === st.email); return !!own && st.teamId === own.id; }
 function itemsForDay() { const a = st.agenda[st.day]; return a ? (a.items || []) : []; }
 function dayButtons() {
@@ -371,10 +407,13 @@ function dayButtons() {
   for (let i = -3; i <= 6; i++) { const d = new Date(t); d.setDate(d.getDate() + i); if (i > 0 && !((st.agenda[ymd(d)] || {}).items || []).length) continue; opts.push(ymd(d)); }
   const DG = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
   $('#days').innerHTML = st.account && !st.fatal ? opts.map(d => `<button class="${d === st.day ? 'on' : ''}" data-day="${d}">${d === ymd(t) ? 'Vandaag' : esc(DG[new Date(d + 'T12:00').getDay()] + ' ' + new Date(d + 'T12:00').getDate())}</button>`).join('') : '';
-  const on = $('#days .on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  const on = $('#days .on'); if (on) { const box = $('#days'); box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2; } // alleen opzij, nooit omhoog
   $('#days').querySelectorAll('[data-day]').forEach(b => b.onclick = async () => { st.day = b.dataset.day; st.loaded = false; render(); await refreshDay(); });
 }
 function render() {
+  const y = window.scrollY; renderInner(); if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y); // na opslaan blijf je staan waar je was
+}
+function renderInner() {
   dayButtons();
   const W = $('#who'), L = $('#list');
   if (!CFG.clientId || !CFG.tenantId) {
@@ -396,7 +435,7 @@ function render() {
   if (!st.team.length) W.innerHTML = '<div class="note">Er staat nog geen agenda klaar. Die wordt vanuit de dossier-app op deze pagina gezet.</div>';
   else if (!me) {
     W.innerHTML = `<div class="note"><b>Wie ben jij?</b><p class="small mute">Kies je naam, dan zie je je eigen afspraken. Dit hoef je maar één keer te doen.</p>
-      <div class="row"><select id="pickMe"><option value="">Kies je naam</option>${st.team.filter(t => !t.email).map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select><button class="pri" id="pickOk">Opslaan</button></div>
+      <div class="row"><select id="pickMe"><option value="">Kies je naam</option>${st.team.filter(t => !t.email && !t.inactive).map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select><button class="pri" id="pickOk">Opslaan</button></div>
       <p class="small mute">Staat je naam er niet tussen? Dan hoort die bij een ander werkadres. Je bent ingelogd als ${esc(st.email)}. Vraag de beheerder om dit adres bij jouw naam te zetten.</p></div>`;
     $('#pickOk').onclick = () => { const v = $('#pickMe').value; const t = st.team.find(x => x.id === v); if (!t || t.email) return; st.teamId = v; lsSet('vb-teamId:' + st.email, v); render(); };
   } else W.innerHTML = `<p class="small mute">Ingelogd als ${esc(me.name)}${canAdmin() ? ' (beheerder)' : ''}${st.locked ? '' : ' · <a href="#" id="notMe">niet jij?</a>'} · <a href="#" id="logout">uitloggen</a></p>`;
@@ -420,65 +459,141 @@ function render() {
   const list = view === 'mine' ? mine : all;
   if (!st.loaded) { L.innerHTML = '<div class="empty">Laden…</div>'; renderAdmin(); return; }
   const tabs = `<div class="seg" role="tablist">${[['mine', 'Mijn afspraken' + (me ? ' (' + mine.length + ')' : '')], ['beg', 'Per begeleider'], ['all', 'Alles (' + all.length + ')']].filter(([k]) => me || k !== 'mine').map(([k, t]) => `<button role="tab" aria-selected="${view === k}" data-view="${k}">${esc(t)}</button>`).join('')}</div>`;
-  const done = list.filter(i => (st.reports[safeId(i.id)] || {}).presence).length;
-  const bar = list.length && !future ? `<div class="row small mute" style="margin:0 0 10px"><span>${done} van ${list.length} ingevuld</span><div class="bar" style="flex:1"><i style="width:${Math.round(done / list.length * 100)}%"></i></div></div>` : '';
+  const isDone = i => !!(st.reports[safeId(i.id)] || {}).presence;
+  const done = list.filter(isDone).length;
+  const bar = list.length && !future ? `<div class="row small mute" style="margin:0 0 10px"><span>${done} van ${list.length} gemeld</span><div class="bar" style="flex:1"><i style="width:${Math.round(done / list.length * 100)}%"></i></div></div>` : '';
+  const addBtn = me && !future ? `<div class="row" style="margin:0 0 12px"><button id="addCl">+ Deelnemer toevoegen</button><span class="small mute">Staat iemand er niet bij? Zoek hem op.</span></div>` : '';
+  // nog te melden bovenaan, wie al gemeld is onderaan (blok "Al gemeld" staat altijd open)
+  const split = its => future ? its.map(i => cardHtml(i, future)).join('') : its.filter(i => !isDone(i)).map(i => cardHtml(i, future)).join('')
+    + (its.some(isDone) ? `<h3 class="grp gemeld">Al gemeld <span class="mute small">${its.filter(isDone).length}</span></h3>` + its.filter(isDone).map(i => cardHtml(i, future)).join('') : '');
   let body;
   if (view === 'beg') {
     const groups = st.team.map(t => ({ name: t.name, its: all.filter(i => (i.userIds || []).includes(t.id)) })).filter(x => x.its.length);
     const none = all.filter(i => !(i.userIds || []).some(u => st.team.find(t => t.id === u)));
     if (none.length) groups.push({ name: 'Zonder begeleider', its: none });
-    body = groups.map(x => `<h3 class="grp">${esc(x.name)} <span class="mute small">${x.its.length}</span></h3>${x.its.map(i => cardHtml(i, future)).join('')}`).join('');
-  } else body = list.map(i => cardHtml(i, future)).join('');
-  L.innerHTML = tabs + bar + (body || `<div class="empty">${view === 'mine' ? 'Geen afspraken voor jou op deze dag.' : 'Geen afspraken op deze dag.'}</div>`);
+    const ord = its => future ? its : its.filter(i => !isDone(i)).concat(its.filter(isDone));
+    body = groups.map(x => `<h3 class="grp">${esc(x.name)} <span class="mute small">${x.its.length}</span></h3>${ord(x.its).map(i => cardHtml(i, future)).join('')}`).join('');
+  } else body = split(list);
+  L.innerHTML = tabs + bar + addBtn + (body || `<div class="empty">${view === 'mine' ? 'Geen afspraken voor jou op deze dag.' : 'Geen afspraken op deze dag.'}</div>`);
   L.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { st.view = b.dataset.view; render(); });
+  const ab = $('#addCl'); if (ab) ab.onclick = openAdd;
   bindCards(all);
   renderAdmin();
 }
 function presChip(p) { const x = PRES[p]; return x ? `<span class="chip" style="background:${x.bg};color:${x.c}">${x.label}</span>` : ''; }
+function reportLine(r) {
+  return `${presChip(r.presence)} ${r.mood ? `<span class="chip ok">${esc(r.mood)}</span>` : ''}${r.loc ? ` <span class="chip ok">${esc(r.loc)}</span>` : ''}${r.presence === 'noshow' && r.late ? ` <span class="small">${r.late === 'ja' ? 'te laat afgemeld' : 'niet afgemeld'}</span>` : ''}`;
+}
 function cardHtml(i, future) {
-  const id = safeId(i.id); const r = st.reports[id]; const open = st.open[id] && !future;
+  const id = safeId(i.id); const r = st.reports[id];
   const names = (i.userIds || []).map(u => (st.team.find(t => t.id === u) || {}).name).filter(Boolean).join(', ');
-  const first = String(i.clientName || '').split(' ')[0];
   let body;
   if (future) body = '';
-  else if (r && !open) body = `<div class="done">${presChip(r.presence)} ${r.mood ? `<span class="chip ok">${esc(r.mood)}</span>` : ''} <span class="small mute">door ${esc(r.authorName || '')}</span>${r.mismatch ? ' <span class="chip">let op: opgeslagen met ander account</span>' : ''}${r.text ? `<p>${esc(r.text)}</p>` : ''}<div><button data-edit="${id}" style="margin-top:6px">Aanpassen</button></div></div>`;
-  else if (open) {
-    const d = st.drafts[id] || { presence: r ? r.presence : '', mood: r ? r.mood : '', text: r ? r.text : '' };
-    const here = d.presence === 'aanwezig';
-    body = `<p style="margin:8px 0 4px">Was ${esc(first)} er?</p>
-      <div class="moods pres">${Object.entries(PRES).map(([k, p]) => `<button data-pres="${k}" data-id="${id}" aria-pressed="${d.presence === k}" style="--pc:${p.c};--pb:${p.bg}"><span class="pd"></span>${p.label}</button>`).join('')}</div>
-      ${d.presence ? (here ? `<p style="margin:8px 0 0">Hoe ging het met ${esc(first)}?</p><div class="moods">${MOODS.map(m => `<button data-mood="${esc(m)}" data-id="${id}" aria-pressed="${d.mood === m}">${esc(m)}</button>`).join('')}</div>` : '')
-      + `<textarea data-text="${id}" placeholder="${here ? `Wat deed ${esc(first)} vandaag, hoe was de sfeer, bijzonderheden?` : 'Eventueel: reden of bijzonderheden'}">${esc(d.text || '')}</textarea>` : ''}
-      <div class="row" style="margin-top:8px"><button class="pri" data-save="${id}">Opslaan</button><button data-cancel="${id}">Annuleren</button></div>`;
-  } else body = `<button class="pri" data-open="${id}" style="margin-top:6px">Aanwezigheid en verslag</button>`;
-  return `<article class="card"><div class="tm">${esc(i.start)}<small>tot ${esc(i.end)}</small></div><div>
-    <div class="row" style="justify-content:space-between"><h2>${esc(i.clientName)}</h2>${future || (r && r.presence) ? '' : '<span class="chip">Nog invullen</span>'}</div>
+  else if (r && r.presence) body = `<div class="done">${reportLine(r)} <span class="small mute">door ${esc(r.authorName || '')}${hhmm(r.updatedAt) ? ', ' + hhmm(r.updatedAt) : ''}</span>${r.mismatch ? ' <span class="chip">let op: opgeslagen met ander account</span>' : ''}
+      ${r.conflict ? `<div class="small" style="margin-top:4px"><span class="chip">let op: twee antwoorden</span> eerder: ${esc((PRES[r.conflict.presence] || {}).label || r.conflict.presence)} door ${esc(r.conflict.by)}${hhmm(r.conflict.at) ? ', ' + hhmm(r.conflict.at) : ''}</div>` : ''}
+      ${r.text ? `<p>${esc(r.text)}</p>` : ''}<div><button data-edit="${id}" style="margin-top:6px">Aanpassen</button></div></div>`;
+  else body = `<div class="moods pres">${Object.entries(PRES).map(([k, p]) => `<button data-quick="${k}" data-id="${id}" style="--pc:${p.c};--pb:${p.bg}"><span class="pd"></span>${p.label}</button>`).join('')}</div>`;
+  const tm = i.added ? `<div class="tm">Extra<small>toegevoegd</small></div>` : `<div class="tm">${esc(i.start)}<small>tot ${esc(i.end)}</small></div>`;
+  return `<article class="card" id="c_${id}">${tm}<div>
+    <div class="row" style="justify-content:space-between"><h2>${esc(i.clientName)}</h2>${future || (r && r.presence) ? '' : '<span class="chip">Nog melden</span>'}</div>
     <div class="who">${esc(names || 'Geen begeleider ingepland')}</div>${body}</div></article>`;
 }
 function bindCards(list) {
   const byId = Object.fromEntries(list.map(i => [safeId(i.id), i]));
-  document.querySelectorAll('[data-open],[data-edit]').forEach(b => b.onclick = () => { const id = b.dataset.open || b.dataset.edit; st.open[id] = true; render(); const t = document.querySelector(`[data-text="${id}"]`); if (t) t.focus(); });
-  document.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => { delete st.open[b.dataset.cancel]; delete st.drafts[b.dataset.cancel]; render(); });
-  const draft = id => { const r = st.reports[id] || {}; if (!st.drafts[id]) st.drafts[id] = { presence: r.presence || '', mood: r.mood || '', text: r.text || '' }; return st.drafts[id]; };
-  document.querySelectorAll('[data-text]').forEach(t => t.oninput = () => { draft(t.dataset.text).text = t.value; });
-  const pick = (id, key, val) => { const d = draft(id); d[key] = d[key] === val && key === 'mood' ? '' : val; if (key === 'presence' && val !== 'aanwezig') d.mood = ''; render(); const n = document.querySelector(`[data-text="${id}"]`); if (n && key === 'mood') { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
-  document.querySelectorAll('[data-mood]').forEach(b => b.onclick = () => pick(b.dataset.id, 'mood', b.dataset.mood));
-  document.querySelectorAll('[data-pres]').forEach(b => b.onclick = () => pick(b.dataset.id, 'presence', b.dataset.pres));
-  document.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
-    const id = b.dataset.save; const i = byId[id]; const t = document.querySelector(`[data-text="${id}"]`);
-    const dr = draft(id); const d = { presence: dr.presence || '', mood: dr.mood || '', text: t ? t.value.trim() : (dr.text || '').trim() };
-    if (!d.presence) { toast('Geef eerst aan of de deelnemer er was'); return; }
-    b.disabled = true;
-    try { await saveReport(id, i, d); delete st.open[id]; delete st.drafts[id]; toast('Opgeslagen, dank je!'); render(); }
-    catch (e) { b.disabled = false; toast(e.status === 403 ? 'Je hebt nog geen schrijfrechten. Vraag de beheerder je toe te voegen aan de SharePoint-site.' : 'Opslaan lukte niet, probeer het nog eens'); }
-  });
+  document.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => openReport(byId[b.dataset.id], b.dataset.quick));
+  document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openReport(byId[b.dataset.edit]));
+}
+// Standaardlocatie: uit de agenda, anders de laatste keer in de collega-app, anders de Loods
+function defaultLoc(i) {
+  if (LOCS.includes(i.loc)) return i.loc;
+  const prev = (st.hist || []).filter(r => String(r.clientId) === String(i.clientId) && r.loc).sort((a, b) => (b.date + b.updatedAt).localeCompare(a.date + a.updatedAt))[0];
+  return prev ? prev.loc : LOCS[0];
+}
+/* Pop-up per deelnemer: aanwezigheid, hoe ging het, locatie, eerdere rapportages */
+function openReport(i, quick) {
+  if (!i) return;
+  const id = safeId(i.id); const r = st.reports[id] || {}; const first = String(i.clientName || '').split(' ')[0];
+  const d = { presence: quick || r.presence || '', mood: r.mood || '', text: r.text || '', loc: r.loc || defaultLoc(i), late: r.late || '' };
+  const dlg = $('#dlg');
+  const draw = () => {
+    const here = d.presence === 'aanwezig', ns = d.presence === 'noshow';
+    dlg.innerHTML = `<form method="dialog" class="dlg"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">${esc(i.clientName)}</h2><button value="x" aria-label="Sluiten" style="flex:none">✕</button></div>
+      <p class="small mute" style="margin:2px 0 8px">${i.added ? 'Extra toegevoegd' : esc(i.start) + ' – ' + esc(i.end)} · ${esc(fday(st.day))}</p>
+      <div class="moods pres">${Object.entries(PRES).map(([k, p]) => `<button type="button" data-p="${k}" aria-pressed="${d.presence === k}" style="--pc:${p.c};--pb:${p.bg}"><span class="pd"></span>${p.label}</button>`).join('')}</div>
+      ${d.presence && PRES[d.presence].hint ? `<p class="small mute" style="margin:-4px 0 6px">${esc(PRES[d.presence].label)}: ${esc(PRES[d.presence].hint)}.</p>` : ''}
+      ${here ? `<p style="margin:8px 0 0">Hoe ging het met ${esc(first)}?</p><div class="moods">${MOODS.map(m => `<button type="button" data-m="${esc(m)}" aria-pressed="${d.mood === m}">${esc(m)}</button>`).join('')}</div>
+        <p style="margin:6px 0 0">Waar werkte ${esc(first)}?</p><div class="moods locs">${LOCS.map(l => `<button type="button" data-l="${esc(l)}" aria-pressed="${d.loc === l}">${esc(l)}</button>`).join('')}</div>` : ''}
+      ${ns ? `<p style="margin:8px 0 0">Wel afgemeld, te laat?</p><div class="moods">${[['ja', 'Ja, te laat'], ['nee', 'Nee, niet afgemeld']].map(([v, t]) => `<button type="button" data-late="${v}" aria-pressed="${d.late === v}">${t}</button>`).join('')}</div>` : ''}
+      ${d.presence ? `<textarea id="dlgText" placeholder="${here ? `Wat deed ${esc(first)} vandaag, bijzonderheden? Kort is goed.` : 'Eventueel: reden of bijzonderheden'}">${esc(d.text)}</textarea>` : '<p class="small mute">Kies eerst of de deelnemer er was.</p>'}
+      <details id="hist"><summary>Eerdere rapportages</summary><div id="histBody" class="small mute">Laden…</div></details>
+      <div class="row savebar" style="position:static"><button type="button" class="pri" id="dlgSave">Opslaan</button><button value="x">Annuleren</button></div></form>`;
+    const t = $('#dlgText'); if (t) t.oninput = () => { d.text = t.value; };
+    dlg.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { d.presence = b.dataset.p; if (d.presence !== 'aanwezig') d.mood = ''; if (d.presence !== 'noshow') d.late = ''; draw(); });
+    dlg.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { d.mood = d.mood === b.dataset.m ? '' : b.dataset.m; draw(); });
+    dlg.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { d.loc = b.dataset.l; draw(); });
+    dlg.querySelectorAll('[data-late]').forEach(b => b.onclick = () => { d.late = b.dataset.late; draw(); });
+    const h = $('#hist'); h.open = !!st.histOpen; h.ontoggle = () => { st.histOpen = h.open; if (h.open) showHist(i, id); }; if (h.open) showHist(i, id);
+    $('#dlgSave').onclick = async e => {
+      if (!d.presence) { toast('Kies eerst Aanwezig, Afgemeld of No show'); return; }
+      if (d.presence === 'noshow' && !d.late) { toast('Geef aan of hij wel (te laat) heeft afgemeld'); return; }
+      e.target.disabled = true;
+      try { await saveReport(id, i, { presence: d.presence, mood: d.mood, text: (d.text || '').trim(), loc: d.presence === 'aanwezig' ? d.loc : '', late: d.presence === 'noshow' ? d.late : '' }); dlg.close(); toast('Opgeslagen, dank je!'); st.histAt = 0; render(); }
+      catch (err) { e.target.disabled = false; toast(err.status === 403 ? 'Je hebt nog geen schrijfrechten. Vraag de beheerder je toe te voegen aan de SharePoint-site.' : 'Opslaan lukte niet, probeer het nog eens'); }
+    };
+  };
+  st.dlgOpen = true; dlg.onclose = () => { st.dlgOpen = false; };
+  draw(); if (!dlg.open) dlg.showModal();
+  if (!st.hist) loadHist().then(() => { if (!r.loc && !LOCS.includes(i.loc) && d.loc === LOCS[0]) { d.loc = defaultLoc(i); if (dlg.open) draw(); } }).catch(() => { });
+}
+async function showHist(i, id) {
+  const el = $('#histBody'); if (!el) return;
+  try {
+    const hs = (await loadHist()).filter(r => String(r.clientId) === String(i.clientId) && !(r.id === id && r.date === st.day) && (r.presence || r.text))
+      .sort((a, b) => (b.date + (b.updatedAt || '')).localeCompare(a.date + (a.updatedAt || '')));
+    if (!$('#histBody')) return;
+    $('#histBody').innerHTML = hs.length ? hs.map(r => `<div class="hist"><b>${esc(fday(r.date))}</b> · ${esc(r.authorName || '')}<div>${reportLine(r)}</div>${r.text ? `<p>${esc(r.text)}</p>` : ''}</div>`).join('')
+      : `Geen rapportages in de collega-app in de laatste ${HIST_DAYS} dagen.`;
+  } catch (e) { if ($('#histBody')) $('#histBody').textContent = 'Laden lukte niet.'; }
+}
+/* Deelnemer toevoegen: zoeken in alle actieve deelnemers, dan komt hij voor vandaag in jouw lijst */
+function openAdd() {
+  const me = myTeam(); if (!me) return;
+  const known = st.clients.length ? st.clients : Object.entries(vClients()).map(([id, name]) => ({ id, name }));
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<form method="dialog" class="dlg"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Deelnemer toevoegen</h2><button value="x" aria-label="Sluiten" style="flex:none">✕</button></div>
+    <p class="small mute" style="margin:2px 0 8px">Voor ${esc(fday(st.day))}. Hij komt in jouw lijst; daarna meld je hem zoals altijd.</p>
+    <input id="addQ" placeholder="Typ een naam" autocomplete="off"><div id="addRes" style="margin-top:8px"></div></form>`;
+  const res = $('#addRes');
+  const show = () => {
+    const t = $('#addQ').value.trim().toLowerCase();
+    const hits = known.filter(c => !t || String(c.name).toLowerCase().includes(t)).sort((a, b) => String(a.name).localeCompare(String(b.name))).slice(0, 30);
+    res.innerHTML = hits.length ? hits.map(c => `<button type="button" class="pick" data-add="${esc(c.id)}">${esc(c.name)}</button>`).join('') : '<p class="small mute">Niemand gevonden.</p>';
+    res.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => { const c = known.find(x => String(x.id) === b.dataset.add); b.disabled = true; try { const it = await addClientToDay(c, me); dlg.close(); render(); openReport(it); } catch (e) { b.disabled = false; toast(e.status === 403 ? 'Je hebt nog geen schrijfrechten.' : 'Toevoegen lukte niet, probeer het nog eens'); } });
+  };
+  $('#addQ').oninput = show; show();
+  st.dlgOpen = true; dlg.onclose = () => { st.dlgOpen = false; }; if (!dlg.open) dlg.showModal(); $('#addQ').focus();
+}
+async function addClientToDay(c, me) {
+  await loadAgenda();
+  const day = st.agenda[st.day]; const its = day ? (day.items || []) : [];
+  const ex = its.find(i => String(i.clientId) === String(c.id) && (i.userIds || []).includes(me.id)) || its.find(i => String(i.clientId) === String(c.id));
+  if (ex) { if (!(ex.userIds || []).includes(me.id)) toast(c.name + ' stond al in de agenda bij een collega'); return ex; } // geen dubbele rapportage
+  const it = { id: 'x_' + st.day + '_' + c.id + '_' + me.id, start: '', end: '', clientId: String(c.id), clientName: String(c.name || ''), userIds: [me.id], added: true, addedBy: me.id };
+  const data = JSON.stringify(its.concat([it]));
+  if (day) await g('PATCH', items('agenda') + '/' + day.spId + '/fields', { Data: data });
+  else await g('POST', items('agenda'), { fields: { Title: st.day, Datum: st.day, Data: data } });
+  await loadAgenda(); return it;
 }
 async function saveReport(id, i, d) {
   const me = myTeam(); const now = new Date().toISOString();
   await loadDay(); // voorkomt dubbele regels als een collega hetzelfde kaartje net invulde
   const prev = st.reports[id];
+  // Vulde een collega net iets anders in? Dan bewaren we het laatste antwoord en tonen "let op: twee antwoorden".
+  let conflict = prev ? prev.conflict : null;
+  if (prev && prev.presence && prev.presence !== d.presence && prev.savedBy && prev.savedBy !== st.email) conflict = { presence: prev.presence, by: prev.authorName, at: prev.updatedAt };
   const fields = { Datum: st.day, RapportId: id, AgendaId: String(i.id), ClientId: String(i.clientId), ClientNaam: String(i.clientName || ''), Aanwezig: d.presence, Gevoel: d.mood, Tekst: d.text,
     AuteurId: me ? me.id : '', AuteurNaam: me ? me.name : (st.account.name || st.email), AuteurEmail: st.email, Bijgewerkt: now };
+  if (!st.needExtra) fields.Extra = JSON.stringify({ loc: d.loc || '', late: d.late || '', added: !!i.added, conflict: conflict || undefined });
   if (prev && prev.spId) await g('PATCH', items('rapporten') + '/' + prev.spId + '/fields', fields);
   else { fields.Title = id; fields.Aangemaakt = now; await g('POST', items('rapporten'), { fields }); }
   await loadDay();
@@ -496,7 +611,7 @@ function renderAdmin() {
     $('#setup').onclick = setupLists; return;
   }
   const days = Object.keys(st.agenda).sort();
-  A.innerHTML = `<h3>Beheer</h3>
+  A.innerHTML = `<h3>Beheer</h3>${st.needExtra ? `<div class="note warn"><b>Eenmalig: lijst bijwerken</b><p class="small mute">De lijst CollegaRapporten krijgt een kolom Extra voor locatie, te laat afgemeld en toegevoegde deelnemers. Tot dan worden die niet bewaard.</p><button class="pri" id="extraGo">Lijst bijwerken</button> <span class="small mute" id="extraMsg"></span></div>` : ''}
   <details><summary>Agenda bijwerken</summary><p class="small mute">Plak hier de code uit de dossier-app (Collega-app → Maak code). De dagen in de code worden vervangen.</p>
     <textarea id="agIn" placeholder="Plak de agenda-code"></textarea><div class="row" style="margin-top:8px"><button class="pri" id="agGo">Agenda bijwerken</button><span class="small mute" id="agMsg">${esc(st.adminMsg || '')}</span></div>
     <p class="small mute">${days.length ? 'Er staan afspraken voor ' + days.length + ' dagen, t/m ' + esc(fday(days[days.length - 1])) + '.' : 'Nog geen agenda geladen.'}</p></details>
@@ -505,8 +620,8 @@ function renderAdmin() {
     <textarea id="exOut" readonly style="margin-top:8px;font-size:12px" placeholder="Hier verschijnt de code"></textarea>
     <div class="row" style="margin-top:8px"><button id="exCopy">Kopiëren</button><button id="exSave">Als bestand opslaan</button><span class="small mute" id="exMsg"></span></div></details>
   <details><summary>Overzicht ingevuld per dag</summary><div id="ov" class="small mute">Klik om te laden…</div></details>
-  <details><summary>Oude rapportages opruimen</summary><p class="small mute">Verwijdert rapportages en agendadagen ouder dan het aantal dagen hieronder uit SharePoint. Haal ze eerst binnen in de dossier-app.</p>
-    <div class="row"><label class="small">Ouder dan <input type="number" id="clDays" value="30" min="7" max="365" style="width:80px"> dagen</label><button id="clGo">Opruimen</button><span class="small mute" id="clMsg"></span></div></details>
+  ${canCleanup() ? `<details><summary>Oude rapportages opruimen</summary><p class="small mute">Verwijdert rapportages en agendadagen ouder dan het aantal dagen hieronder uit SharePoint. Haal ze eerst binnen in de dossier-app. Collega's zien bij een deelnemer de rapportages van de laatste ${HIST_DAYS} dagen: ruim niet korter op.</p>
+    <div class="row"><label class="small">Ouder dan <input type="number" id="clDays" value="30" min="${HIST_DAYS}" max="365" style="width:80px"> dagen</label><button id="clGo">Opruimen</button><span class="small mute" id="clMsg"></span></div></details>` : ''}
   ${st.listIds.vaardigheden ? `<details id="skEd"><summary>Vaardighedenlijst aanpassen</summary><p class="small mute">Naam en groep aanpassen, nieuwe toevoegen of archiveren. Gearchiveerde vaardigheden verdwijnen uit het scoren, oude scores blijven bewaard.</p><div id="skRows"></div>
     <div class="row" style="margin-top:8px"><button id="skAdd">Vaardigheid toevoegen</button><button class="pri" id="skSave">Opslaan</button><span class="small mute" id="skMsg"></span></div></details>`
     : `<div class="note"><b>Vaardigheden aanzetten</b><p class="small mute">Maakt de lijst ${VLIST} aan op de SharePoint-site. De dagrapportage verandert niet.</p><button class="pri" id="vSetup">Lijst voor vaardigheden aanmaken</button> <span class="small mute" id="vSetupMsg"></span></div>`}`;
@@ -541,7 +656,12 @@ function renderAdmin() {
   $('#exCopy').onclick = async () => { const v = $('#exOut').value; if (!v) return toast('Maak eerst de code'); try { await navigator.clipboard.writeText(v); toast('Gekopieerd'); } catch (e) { $('#exOut').select(); document.execCommand('copy'); toast('Gekopieerd'); } };
   $('#exSave').onclick = () => { const v = $('#exOut').value; if (!v) return toast('Maak eerst de code'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([v], { type: 'application/json' })); a.download = 'rapportages-' + ymd(new Date()) + '.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
   A.querySelectorAll('details')[2].ontoggle = e => { if (e.target.open) loadOverview(); };
-  $('#clGo').onclick = cleanup;
+  if ($('#clGo')) $('#clGo').onclick = cleanup;
+  if ($('#extraGo')) $('#extraGo').onclick = async () => {
+    const msg = $('#extraMsg'); msg.textContent = 'Bezig…';
+    try { const tk = await setupToken(); await g('POST', `/sites/${st.siteId}/lists/${st.listIds.rapporten}/columns`, { name: 'Extra', text: { allowMultipleLines: true, textType: 'plain', linesForEditing: 3 } }, { token: tk }); await start(); toast('Lijst bijgewerkt'); }
+    catch (e) { msg.textContent = 'Mislukt: ' + e.message; }
+  };
 }
 async function setupLists() {
   const msg = $('#setupMsg'); msg.textContent = 'Bezig…';
@@ -550,7 +670,7 @@ async function setupLists() {
   const defs = {
     CollegaTeam: [note('Data')],
     CollegaAgenda: [txt('Datum', true), note('Data')],
-    CollegaRapporten: [txt('Datum', true), txt('RapportId', true), txt('AgendaId'), txt('ClientId'), txt('ClientNaam'), txt('Aanwezig'), txt('Gevoel'), note('Tekst'), txt('AuteurId'), txt('AuteurNaam'), txt('AuteurEmail'), txt('Aangemaakt'), txt('Bijgewerkt')]
+    CollegaRapporten: [txt('Datum', true), txt('RapportId', true), txt('AgendaId'), txt('ClientId'), txt('ClientNaam'), txt('Aanwezig'), txt('Gevoel'), note('Tekst'), txt('AuteurId'), txt('AuteurNaam'), txt('AuteurEmail'), txt('Aangemaakt'), txt('Bijgewerkt'), note('Extra')]
   };
   try {
     const tk = await setupToken();
@@ -563,14 +683,20 @@ async function loadAgendaCode() {
   if (!o || o.type !== 'vb-agenda' || !Array.isArray(o.items) || !Array.isArray(o.team)) { toast('Dit is geen agenda-code uit de dossier-app'); return; }
   const msg = $('#agMsg'); msg.textContent = 'Bezig…';
   try {
-    const team = JSON.stringify({ members: o.team.map(t => ({ id: String(t.id), name: String(t.name || ''), email: String(t.email || '').toLowerCase() })), updatedAt: new Date().toISOString() });
+    const team = JSON.stringify({ members: o.team.map(t => ({ id: String(t.id), name: String(t.name || ''), email: String(t.email || '').toLowerCase(), inactive: !!t.inactive })), updatedAt: new Date().toISOString() });
     await loadTeam(); await loadAgenda();
     if (st.teamItemId) await g('PATCH', items('team') + '/' + st.teamItemId + '/fields', { Data: team });
     else await g('POST', items('team'), { fields: { Title: 'lijst', Data: team } });
+    if (Array.isArray(o.clients)) { // alle actieve deelnemers, voor "Deelnemer toevoegen": alleen id en korte naam
+      const cl = JSON.stringify({ clients: o.clients.map(c => ({ id: String(c.id), name: String(c.name || '') })), updatedAt: new Date().toISOString() });
+      if (st.clientsItemId) await g('PATCH', items('team') + '/' + st.clientsItemId + '/fields', { Data: cl });
+      else await g('POST', items('team'), { fields: { Title: 'deelnemers', Data: cl } });
+    }
     const byDay = {};
-    for (const it of o.items) (byDay[it.date] = byDay[it.date] || []).push({ id: String(it.id), start: String(it.start), end: String(it.end), clientId: String(it.clientId), clientName: String(it.clientName || ''), userIds: (it.userIds || []).map(String) });
+    for (const it of o.items) (byDay[it.date] = byDay[it.date] || []).push({ id: String(it.id), start: String(it.start), end: String(it.end), clientId: String(it.clientId), clientName: String(it.clientName || ''), userIds: (it.userIds || []).map(String), loc: LOCS.includes(it.loc) ? it.loc : '' });
     const d = new Date(o.from + 'T12:00'), end = new Date(o.to + 'T12:00');
     for (; d <= end; d.setDate(d.getDate() + 1)) { const k = ymd(d); byDay[k] = byDay[k] || []; }
+    for (const k of Object.keys(byDay)) { const ex = st.agenda[k]; if (ex) byDay[k] = byDay[k].concat((ex.items || []).filter(i => i.added)); } // door collega's toegevoegde deelnemers blijven staan
     const keys = Object.keys(byDay).sort(); let n = 0;
     for (const k of keys) {
       const data = JSON.stringify(byDay[k]); const ex = st.agenda[k];
@@ -586,11 +712,12 @@ async function makeExport() {
   $('#exMsg').textContent = 'Ophalen…';
   try {
     const rs = (await allReports()).filter(r => r.date >= ymd(from));
-    const out = rs.map(r => ({ id: r.id, agendaId: r.agendaId, date: r.date, clientId: r.clientId, userId: r.userId, userName: r.authorName, savedBy: r.savedBy, mismatch: r.mismatch, presence: r.presence, mood: r.mood, text: r.text, createdAt: r.createdAt, updatedAt: r.updatedAt }));
-    const exp = { type: 'vb-rapporten', version: 1, generated: new Date().toISOString(), items: out };
+    const out = rs.map(r => ({ id: r.id, agendaId: r.agendaId, date: r.date, clientId: r.clientId, clientName: r.clientName, userId: r.userId, userName: r.authorName, savedBy: r.savedBy, mismatch: r.mismatch, presence: r.presence, mood: r.mood, text: r.text, createdAt: r.createdAt, updatedAt: r.updatedAt,
+      loc: r.loc, late: r.late, added: r.added, conflict: r.conflict }));
+    const exp = { type: 'vb-rapporten', version: 2, generated: new Date().toISOString(), items: out };
     if (st.listIds.vaardigheden) { // vaardigheden gaan mee in dezelfde code; de dossier-app leest ze vanaf de volgende versie
       await vLoad(true);
-      exp.vaardigheden = { skills: st.v.skills, levels: V_LEVELS, assign: st.v.assign, scores: st.v.recs.map(r => ({ period: r.period, clientId: r.clientId, clientName: r.clientName, scores: r.scores, userId: r.userId, userName: r.authorName, savedBy: r.savedBy, mismatch: r.mismatch, createdAt: r.createdAt, updatedAt: r.updatedAt })) };
+      exp.vaardigheden = { skills: st.v.skills, levels: V_LEVELS, assign: st.v.assign, scores: st.v.recs.map(r => ({ proef: r.period < V_START, period: r.period, clientId: r.clientId, clientName: r.clientName, scores: r.scores, userId: r.userId, userName: r.authorName, savedBy: r.savedBy, mismatch: r.mismatch, createdAt: r.createdAt, updatedAt: r.updatedAt })) };
     }
     $('#exOut').value = JSON.stringify(exp);
     $('#exMsg').textContent = out.length + ' rapportages' + (exp.vaardigheden ? ', ' + exp.vaardigheden.scores.length + ' vaardigheden-scores' : '');
@@ -602,11 +729,12 @@ async function loadOverview() {
     const from = new Date(); from.setDate(from.getDate() - 14);
     const done = {}; (await allReports()).filter(r => r.date >= ymd(from)).forEach(r => { const o = done[r.date] = done[r.date] || { aanwezig: 0, afwezig: 0, noshow: 0 }; if (o[r.presence] !== undefined) o[r.presence]++; });
     const days = Object.keys(st.agenda).filter(k => k >= ymd(from) && k <= ymd(new Date())).sort().reverse();
-    el.innerHTML = days.length ? `<table><thead><tr><th>Dag</th><th class="n">Afspraken</th><th class="n" style="color:#2e8b3e">Aanwezig</th><th class="n" style="color:#c0392b">Niet</th><th class="n" style="color:#2f6fd0">No show</th></tr></thead><tbody>${days.map(k => { const o = done[k] || { aanwezig: 0, afwezig: 0, noshow: 0 }; return `<tr><td>${esc(fday(k))}</td><td class="n">${(st.agenda[k].items || []).length}</td><td class="n">${o.aanwezig}</td><td class="n">${o.afwezig}</td><td class="n">${o.noshow}</td></tr>`; }).join('')}</tbody></table>` : 'Geen gegevens.';
+    el.innerHTML = days.length ? `<table><thead><tr><th>Dag</th><th class="n">Afspraken</th><th class="n" style="color:#2e8b3e">Aanwezig</th><th class="n" style="color:#c0392b">Afgemeld</th><th class="n" style="color:#2f6fd0">No show</th></tr></thead><tbody>${days.map(k => { const o = done[k] || { aanwezig: 0, afwezig: 0, noshow: 0 }; return `<tr><td>${esc(fday(k))}</td><td class="n">${(st.agenda[k].items || []).length}</td><td class="n">${o.aanwezig}</td><td class="n">${o.afwezig}</td><td class="n">${o.noshow}</td></tr>`; }).join('')}</tbody></table>` : 'Geen gegevens.';
   } catch (e) { el.textContent = 'Laden lukte niet.'; }
 }
 async function cleanup() {
-  const n = Math.max(7, +$('#clDays').value || 30); const before = new Date(); before.setDate(before.getDate() - n); const b = ymd(before);
+  if (!canCleanup()) return;
+  const n = Math.max(HIST_DAYS, +$('#clDays').value || 30); const before = new Date(); before.setDate(before.getDate() - n); const b = ymd(before);
   const msg = $('#clMsg'); msg.textContent = 'Bezig…';
   try {
     const old = (await allReports()).filter(r => r.date < b); let k = 0;

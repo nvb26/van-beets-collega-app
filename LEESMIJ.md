@@ -90,3 +90,15 @@ Begeleiders scoren elke twee maanden de vaardigheden van hun deelnemers (0–4, 
 | Inlogscherm zegt dat de omleidings-URI niet klopt | Controleer stap 2.5: precies hetzelfde adres, met slash, platform SPA. |
 | "Toestemming van beheerder vereist" | Stap 3.4 is nog niet gedaan. |
 | "Lijsten aanmaken" mislukt | Je moet eigenaar van de SharePoint-site zijn, en stap 3 moet klaar zijn. |
+
+
+## 8. Teamoverleg 17 december (versie 18 december 2026)
+
+- **Melden in een pop-up.** Op elk kaartje staan direct Aanwezig, Afgemeld en No show. Een tik opent een pop-up: bij Aanwezig "Hoe ging het?" en de locatie (Loods, Hiddema State, Begraafplaats, Buitenteam); bij No show "Wel afgemeld, te laat?". Afgemeld = meer dan 24 uur van tevoren.
+- **Eerdere rapportages.** In de pop-up staan de berichten uit de collega-app van de laatste 14 dagen. Ruim daarom niet korter op dan 14 dagen.
+- **Al gemeld.** Gemelde deelnemers schuiven naar het blok "Al gemeld" onderaan. Na opslaan blijft het scherm staan waar je was.
+- **Deelnemer toevoegen.** Zoekt in de lijst actieve deelnemers die met de agenda-code meekomt (alleen id en voornaam + voorletter). De deelnemer komt als extra afspraak in de agenda van die dag; Agenda bijwerken laat die staan.
+- **Twee antwoorden.** Vult een tweede collega iets anders in, dan wordt het laatste bewaard en staat er "let op: twee antwoorden" met wie eerder wat invulde.
+- **Kolom Extra.** Locatie, te laat afgemeld, toegevoegd en twee antwoorden staan in de kolom Extra van CollegaRapporten. Ontbreekt die, dan toont Beheer de knop "Lijst bijwerken".
+- **Vaardigheden.** Schaal 0–5 (1 = kan ermee werken onder begeleiding). Zichtbaar voor iedereen; nov–dec 2026 is proef en telt niet mee voor ISO. Oud-collega's worden geen begeleider.
+- **Beheerders.** `config.js`: `beheerders` (Pepijn, André) en `opruimers` (alleen Pepijn).

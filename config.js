@@ -9,5 +9,7 @@ window.VB_CONFIG = {
   siteHost: 'vanbeets.sharepoint.com',
   sitePath: '/sites/Collega-app',
   // Wie het Beheer-menu ziet (agenda bijwerken, rapportages kopiëren). Werk-e-mailadressen, kleine letters.
-  beheerders: ['pepijn@vanbeets.nl']
+  beheerders: ['pepijn@vanbeets.nl', 'andre@vanbeets.nl'],
+  // Wie oude rapportages mag opruimen (wist ze definitief uit SharePoint). Alleen beheerders uit de lijst hierboven.
+  opruimers: ['pepijn@vanbeets.nl']
 };
